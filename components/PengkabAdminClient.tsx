@@ -1,0 +1,1056 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/utils/supabase/client'
+import type { Tables } from '@/utils/database.types'
+import { resizeAndCropSquareImage, resizePreserveAspectImage } from '@/utils/imageUpload'
+import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
+
+type AdminTab = 'settings' | 'officials' | 'announcements' | 'memberships' | 'clubs'
+
+async function fetchPengkabBundle(supabase: ReturnType<typeof createClient>) {
+  const [settingsRes, officialsRes, annRes, memRes, clubsRes] = await Promise.all([
+    supabase.from('pengkab_settings').select('*').eq('id', 1).maybeSingle(),
+    supabase
+      .from('pengkab_officials')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('full_name', { ascending: true }),
+    supabase
+      .from('pengkab_announcements')
+      .select('*')
+      .order('is_pinned', { ascending: false })
+      .order('published_at', { ascending: false }),
+    supabase
+      .from('athlete_membership_requests')
+      .select('*')
+      .order('created_at', { ascending: false }),
+    supabase.from('clubs').select('*').order('name', { ascending: true }),
+  ])
+  return { settingsRes, officialsRes, annRes, memRes, clubsRes }
+}
+
+export default function PengkabAdminClient({ userId }: { userId: string }) {
+  const [tab, setTab] = useState<AdminTab>('settings')
+  const [officials, setOfficials] = useState<Tables<'pengkab_officials'>[]>([])
+  const [announcements, setAnnouncements] = useState<Tables<'pengkab_announcements'>[]>([])
+  const [memberships, setMemberships] = useState<Tables<'athlete_membership_requests'>[]>([])
+  const [clubs, setClubs] = useState<Tables<'clubs'>[]>([])
+
+  // Pengkab Settings Form
+  const [orgName, setOrgName] = useState('Pengurus Kabupaten PBSI Pohuwato')
+  const [shortName, setShortName] = useState('Pengkab PBSI Pohuwato')
+  const [tagline, setTagline] = useState('')
+  const [logoUrl, setLogoUrl] = useState('')
+  const [period, setPeriod] = useState('Masa Bakti 2024 – 2028')
+  const [vision, setVision] = useState('')
+  const [mission, setMission] = useState('')
+  const [about, setAbout] = useState('')
+  const [address, setAddress] = useState('')
+  const [email, setEmail] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
+  const [instagramUrl, setInstagramUrl] = useState('')
+  const [facebookUrl, setFacebookUrl] = useState('')
+  const [tournamentAppUrl, setTournamentAppUrl] = useState(
+    'https://turnamen-pbsipohuwato.vercel.app'
+  )
+
+  // Official Form
+  const [editOfficialId, setEditOfficialId] = useState<string | null>(null)
+  const [offName, setOffName] = useState('')
+  const [offTitle, setOffTitle] = useState('')
+  const [offDivision, setOffDivision] = useState('Pengurus Inti')
+  const [offPeriod, setOffPeriod] = useState('2024–2028')
+  const [offPhone, setOffPhone] = useState('')
+  const [offBio, setOffBio] = useState('')
+  const [offPhoto, setOffPhoto] = useState('')
+  const [offOrder, setOffOrder] = useState(0)
+
+  // Announcement Form
+  const [editAnnId, setEditAnnId] = useState<string | null>(null)
+  const [annTitle, setAnnTitle] = useState('')
+  const [annCategory, setAnnCategory] = useState<'pengumuman' | 'berita' | 'agenda' | 'regulasi'>(
+    'pengumuman'
+  )
+  const [annSummary, setAnnSummary] = useState('')
+  const [annContent, setAnnContent] = useState('')
+  const [annCover, setAnnCover] = useState('')
+  const [annPinned, setAnnPinned] = useState(false)
+  const [annPublished, setAnnPublished] = useState(true)
+
+  // Review notes
+  const [noteById, setNoteById] = useState<Record<string, string>>({})
+
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
+
+  const router = useRouter()
+  const supabase = createClient()
+
+  const applyBundle = useCallback((res: Awaited<ReturnType<typeof fetchPengkabBundle>>) => {
+    const s = res.settingsRes.data
+    if (s) {
+      setOrgName(s.org_name)
+      setShortName(s.short_name)
+      setTagline(s.tagline)
+      setLogoUrl(s.logo_url ?? '')
+      setPeriod(s.period)
+      setVision(s.vision)
+      setMission(s.mission)
+      setAbout(s.about)
+      setAddress(s.address ?? '')
+      setEmail(s.email ?? '')
+      setWhatsapp(s.whatsapp ?? '')
+      setInstagramUrl(s.instagram_url ?? '')
+      setFacebookUrl(s.facebook_url ?? '')
+      setTournamentAppUrl(s.tournament_app_url)
+    }
+    setOfficials(res.officialsRes.data ?? [])
+    setAnnouncements(res.annRes.data ?? [])
+    setMemberships(res.memRes.data ?? [])
+    setClubs(res.clubsRes.data ?? [])
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void fetchPengkabBundle(supabase).then((res) => {
+      if (active) applyBundle(res)
+    })
+    return () => {
+      active = false
+    }
+  }, [supabase, applyBundle])
+
+  const refresh = () => {
+    void fetchPengkabBundle(supabase).then(applyBundle)
+  }
+
+  const clubMap = useMemo(() => new Map(clubs.map((c) => [c.id, c.name])), [clubs])
+  const pendingPengkabMemCount = memberships.filter((m) => m.status === 'pending_pengkab').length
+  const pendingClubsCount = clubs.filter((c) => c.status === 'pending').length
+
+  const uploadSquare = async (file: File, folder: string, onDone: (url: string) => void) => {
+    setUploading(true)
+    setErrorMsg('')
+    try {
+      const processed = await resizeAndCropSquareImage(file, 512, 0.85)
+      const path = `${folder}/${userId}-${Date.now()}.webp`
+      const { error } = await supabase.storage
+        .from('portal-media')
+        .upload(path, processed, { upsert: true, contentType: 'image/webp' })
+      if (error) throw error
+      const { data } = supabase.storage.from('portal-media').getPublicUrl(path)
+      onDone(data.publicUrl)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunggah gambar.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const uploadBanner = async (file: File, folder: string, onDone: (url: string) => void) => {
+    setUploading(true)
+    setErrorMsg('')
+    try {
+      const processed = await resizePreserveAspectImage(file, 1280, 0.85)
+      const path = `${folder}/${userId}-${Date.now()}.webp`
+      const { error } = await supabase.storage
+        .from('portal-media')
+        .upload(path, processed, { upsert: true, contentType: 'image/webp' })
+      if (error) throw error
+      const { data } = supabase.storage.from('portal-media').getPublicUrl(path)
+      onDone(data.publicUrl)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengunggah gambar.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    const { error } = await supabase
+      .from('pengkab_settings')
+      .upsert({
+        id: 1,
+        org_name: orgName.trim(),
+        short_name: shortName.trim(),
+        tagline: tagline.trim(),
+        logo_url: logoUrl || null,
+        period: period.trim(),
+        vision: vision.trim(),
+        mission: mission.trim(),
+        about: about.trim(),
+        address: address.trim() || null,
+        email: email.trim() || null,
+        whatsapp: whatsapp.trim() || null,
+        instagram_url: instagramUrl.trim() || null,
+        facebook_url: facebookUrl.trim() || null,
+        tournament_app_url: tournamentAppUrl.trim() || 'https://turnamen-pbsipohuwato.vercel.app',
+        updated_at: new Date().toISOString(),
+      })
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg('Pengaturan Website Resmi Pengkab PBSI Pohuwato berhasil disimpan!')
+    router.refresh()
+  }
+
+  const resetOfficialForm = () => {
+    setEditOfficialId(null)
+    setOffName('')
+    setOffTitle('')
+    setOffDivision('Pengurus Inti')
+    setOffPeriod(period)
+    setOffPhone('')
+    setOffBio('')
+    setOffPhoto('')
+    setOffOrder(officials.length)
+  }
+
+  const handleSaveOfficial = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!offName.trim() || !offTitle.trim()) return
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    const payload = {
+      full_name: offName.trim(),
+      position_title: offTitle.trim(),
+      division: offDivision.trim() || 'Pengurus Inti',
+      period: offPeriod.trim() || '2024–2028',
+      phone: offPhone.trim() || null,
+      bio: offBio.trim() || null,
+      photo_url: offPhoto || null,
+      sort_order: Number(offOrder) || 0,
+      updated_at: new Date().toISOString(),
+    }
+
+    const { error } = editOfficialId
+      ? await supabase.from('pengkab_officials').update(payload).eq('id', editOfficialId)
+      : await supabase.from('pengkab_officials').insert(payload)
+
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg(
+      editOfficialId ? 'Data pengurus Pengkab diperbarui!' : 'Pengurus Pengkab ditambahkan!'
+    )
+    resetOfficialForm()
+    refresh()
+  }
+
+  const resetAnnForm = () => {
+    setEditAnnId(null)
+    setAnnTitle('')
+    setAnnCategory('pengumuman')
+    setAnnSummary('')
+    setAnnContent('')
+    setAnnCover('')
+    setAnnPinned(false)
+    setAnnPublished(true)
+  }
+
+  const handleSaveAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!annTitle.trim() || !annContent.trim()) return
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    const payload = {
+      title: annTitle.trim(),
+      category: annCategory,
+      summary: annSummary.trim() || null,
+      content: annContent.trim(),
+      cover_url: annCover || null,
+      is_pinned: annPinned,
+      is_published: annPublished,
+      updated_at: new Date().toISOString(),
+    }
+
+    const { error } = editAnnId
+      ? await supabase.from('pengkab_announcements').update(payload).eq('id', editAnnId)
+      : await supabase.from('pengkab_announcements').insert(payload)
+
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg(editAnnId ? 'Pengumuman diperbarui!' : 'Pengumuman resmi dipublikasikan!')
+    resetAnnForm()
+    refresh()
+  }
+
+  const handleReviewMembership = async (
+    reqId: string,
+    action: 'approve' | 'reject',
+    note: string
+  ) => {
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    const { data, error } = await supabase.rpc('review_membership_request', {
+      p_request_id: reqId,
+      p_action: action,
+      p_note: note.trim() || undefined,
+    })
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg(
+      data === 'approved'
+        ? 'Validasi berhasil! Atlet resmi terdaftar dan terhubung ke PB tujuan.'
+        : data === 'pending_pengkab'
+          ? 'Tahap PB disetujui! Silakan lakukan validasi akhir Pengkab.'
+          : 'Permohonan keanggotaan ditolak.'
+    )
+    refresh()
+    router.refresh()
+  }
+
+  const handleUpdateClubStatus = async (clubId: string, nextStatus: 'active' | 'inactive') => {
+    setBusy(true)
+    const { error } = await supabase
+      .from('clubs')
+      .update({ status: nextStatus, updated_at: new Date().toISOString() })
+      .eq('id', clubId)
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg(`Status PB berhasil diubah menjadi ${nextStatus === 'active' ? 'Aktif' : 'Nonaktif'}.`)
+    refresh()
+  }
+
+  if (loading) {
+    return (
+      <div className="max-w-6xl mx-auto p-6 text-sm text-slate-500">
+        Memuat manajemen Pengkab PBSI Pohuwato...
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto p-4 sm:p-8 space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+          Manajemen Pengkab PBSI Pohuwato
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Kelola website resmi Pengkab, struktur pengurus, berita, validasi keanggotaan atlet, dan
+          PB anggota.
+        </p>
+      </div>
+
+      {errorMsg && (
+        <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 p-3.5 text-xs text-red-700 dark:text-red-300">
+          {errorMsg}
+        </div>
+      )}
+      {successMsg && (
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 p-3.5 text-xs text-emerald-800 dark:text-emerald-300">
+          {successMsg}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { id: 'settings', label: '🏛️ Profil & Visi Misi' },
+            { id: 'officials', label: `👥 Pengurus Pengkab (${officials.length})` },
+            { id: 'announcements', label: `📰 Pengumuman (${announcements.length})` },
+            { id: 'memberships', label: `🪪 Validasi Atlet Baru (${pendingPengkabMemCount})` },
+            { id: 'clubs', label: `🏢 Status PB (${pendingClubsCount} baru)` },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === item.id
+                ? 'bg-[#0f2557] text-white shadow-sm'
+                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: PENGATURAN PENGKAB */}
+      {tab === 'settings' && (
+        <form
+          onSubmit={handleSaveSettings}
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm"
+        >
+          <div className="flex items-center gap-4">
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt={orgName}
+                className="w-16 h-16 rounded-2xl object-cover bg-white border border-slate-200"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-2xl bg-[#0f2557] text-white font-extrabold flex items-center justify-center">
+                PBSI
+              </div>
+            )}
+            <label className="cursor-pointer rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-bold">
+              {uploading ? 'Mengompres...' : '📷 Unggah Logo Pengkab'}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={uploading}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) void uploadSquare(f, 'pengkab', setLogoUrl)
+                  e.target.value = ''
+                }}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Nama Resmi Organisasi</label>
+              <input
+                type="text"
+                required
+                value={orgName}
+                onChange={(e) => setOrgName(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Nama Singkat (Navbar)</label>
+              <input
+                type="text"
+                required
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Periode Masa Bakti</label>
+              <input
+                type="text"
+                value={period}
+                onChange={(e) => setPeriod(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">Tagline / Slogan Hero</label>
+            <input
+              type="text"
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">Tentang Pengkab PBSI</label>
+            <textarea
+              rows={3}
+              value={about}
+              onChange={(e) => setAbout(e.target.value)}
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Visi</label>
+              <textarea
+                rows={4}
+                value={vision}
+                onChange={(e) => setVision(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">
+                Misi (pisahkan tiap poin dengan baris baru)
+              </label>
+              <textarea
+                rows={4}
+                value={mission}
+                onChange={(e) => setMission(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Nomor WhatsApp Sekretariat</label>
+              <input
+                type="text"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                placeholder="08xxxxxxxxxx"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Email Resmi</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">URL Aplikasi Turnamen</label>
+              <input
+                type="url"
+                value={tournamentAppUrl}
+                onChange={(e) => setTournamentAppUrl(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Alamat Sekretariat</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Instagram URL</label>
+              <input
+                type="url"
+                value={instagramUrl}
+                onChange={(e) => setInstagramUrl(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Facebook URL</label>
+              <input
+                type="url"
+                value={facebookUrl}
+                onChange={(e) => setFacebookUrl(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={busy || uploading}
+              className="rounded-xl bg-[#0f2557] hover:bg-blue-900 text-white px-6 py-2.5 text-sm font-bold disabled:opacity-50"
+            >
+              {busy ? 'Menyimpan...' : 'Simpan Pengaturan Pengkab'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB 2: STRUKTUR PENGURUS PENGKAB */}
+      {tab === 'officials' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form
+            onSubmit={handleSaveOfficial}
+            className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm h-fit"
+          >
+            <h2 className="text-base font-extrabold">
+              {editOfficialId ? 'Edit Pengurus Pengkab' : 'Tambah Pengurus Pengkab'}
+            </h2>
+            <input
+              type="text"
+              required
+              value={offName}
+              onChange={(e) => setOffName(e.target.value)}
+              placeholder="Nama lengkap pengurus *"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              required
+              value={offTitle}
+              onChange={(e) => setOffTitle(e.target.value)}
+              placeholder="Jabatan (mis. Ketua Umum, Sekretaris Umum) *"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={offDivision}
+                onChange={(e) => setOffDivision(e.target.value)}
+                placeholder="Bidang (Pengurus Inti / Binpres)"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+              />
+              <input
+                type="number"
+                value={offOrder}
+                onChange={(e) => setOffOrder(Number(e.target.value))}
+                placeholder="Urutan (0, 1, 2...)"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                value={offPeriod}
+                onChange={(e) => setOffPeriod(e.target.value)}
+                placeholder="Periode (2024–2028)"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={offPhone}
+                onChange={(e) => setOffPhone(e.target.value)}
+                placeholder="No. HP (opsional)"
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+              />
+            </div>
+            <textarea
+              rows={2}
+              value={offBio}
+              onChange={(e) => setOffBio(e.target.value)}
+              placeholder="Ringkasan profil / tugas (opsional)"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <label className="cursor-pointer rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold">
+                {uploading ? 'Mengompres...' : offPhoto ? '✓ Foto siap (Ganti)' : '📷 Upload Foto'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void uploadSquare(f, 'officials', setOffPhoto)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+              <div className="flex gap-2">
+                {editOfficialId && (
+                  <button
+                    type="button"
+                    onClick={resetOfficialForm}
+                    className="rounded-lg bg-slate-200 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold"
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={busy || uploading}
+                  className="rounded-lg bg-[#0f2557] text-white px-4 py-1.5 text-xs font-bold"
+                >
+                  {editOfficialId ? 'Simpan' : '+ Tambah'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="lg:col-span-7 space-y-2.5">
+            {officials.length === 0 ? (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500">
+                Belum ada struktur pengurus Pengkab yang ditambahkan.
+              </div>
+            ) : (
+              officials.map((o) => (
+                <div
+                  key={o.id}
+                  className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {o.photo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={o.photo_url}
+                        alt={o.full_name}
+                        className="w-12 h-12 rounded-full object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-full bg-[#0f2557] text-white font-bold flex items-center justify-center shrink-0">
+                        {o.full_name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold truncate">{o.full_name}</p>
+                      <p className="text-xs font-semibold text-red-700 dark:text-red-400 truncate">
+                        {o.position_title}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {o.division} • Urutan #{o.sort_order}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditOfficialId(o.id)
+                        setOffName(o.full_name)
+                        setOffTitle(o.position_title)
+                        setOffDivision(o.division)
+                        setOffPeriod(o.period)
+                        setOffPhone(o.phone ?? '')
+                        setOffBio(o.bio ?? '')
+                        setOffPhoto(o.photo_url ?? '')
+                        setOffOrder(o.sort_order)
+                      }}
+                      className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDialog({
+                          title: 'Hapus Pengurus?',
+                          message: `Hapus ${o.full_name} dari struktur pengurus Pengkab?`,
+                          confirmLabel: 'Hapus',
+                          variant: 'danger',
+                          onConfirm: async () => {
+                            await supabase.from('pengkab_officials').delete().eq('id', o.id)
+                            refresh()
+                          },
+                        })
+                      }
+                      className="rounded-lg bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-3 py-1.5 text-xs font-bold"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: BERITA & PENGUMUMAN */}
+      {tab === 'announcements' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form
+            onSubmit={handleSaveAnnouncement}
+            className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm h-fit"
+          >
+            <h2 className="text-base font-extrabold">
+              {editAnnId ? 'Edit Pengumuman' : 'Buat Berita / Pengumuman Resmi'}
+            </h2>
+            <input
+              type="text"
+              required
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              placeholder="Judul pengumuman / berita *"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+            />
+            <select
+              value={annCategory}
+              onChange={(e) =>
+                setAnnCategory(
+                  e.target.value as 'pengumuman' | 'berita' | 'agenda' | 'regulasi'
+                )
+              }
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-bold"
+            >
+              <option value="pengumuman">Pengumuman</option>
+              <option value="berita">Berita</option>
+              <option value="agenda">Agenda</option>
+              <option value="regulasi">Regulasi / Edaran</option>
+            </select>
+            <input
+              type="text"
+              value={annSummary}
+              onChange={(e) => setAnnSummary(e.target.value)}
+              placeholder="Ringkasan singkat (opsional)"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+            />
+            <textarea
+              rows={5}
+              required
+              value={annContent}
+              onChange={(e) => setAnnContent(e.target.value)}
+              placeholder="Isi pengumuman / berita lengkap *"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+            />
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={annPinned}
+                  onChange={(e) => setAnnPinned(e.target.checked)}
+                />
+                <span>Sematkan di atas</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={annPublished}
+                  onChange={(e) => setAnnPublished(e.target.checked)}
+                />
+                <span>Publikasikan</span>
+              </label>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="cursor-pointer rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold">
+                {uploading ? 'Mengompres...' : annCover ? '✓ Cover siap' : '🖼️ Cover (Opsional)'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void uploadBanner(f, 'announcements', setAnnCover)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+              <div className="flex gap-2">
+                {editAnnId && (
+                  <button
+                    type="button"
+                    onClick={resetAnnForm}
+                    className="rounded-lg bg-slate-200 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold"
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={busy || uploading}
+                  className="rounded-lg bg-[#0f2557] text-white px-4 py-1.5 text-xs font-bold"
+                >
+                  {editAnnId ? 'Simpan' : 'Publikasikan'}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="lg:col-span-7 space-y-2.5">
+            {announcements.length === 0 ? (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500">
+                Belum ada pengumuman atau berita.
+              </div>
+            ) : (
+              announcements.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase text-blue-700 dark:text-blue-400">
+                      <span>{a.category}</span>
+                      {a.is_pinned && <span className="text-amber-600">📌 Pin</span>}
+                      {!a.is_published && <span className="text-slate-400">(Draft)</span>}
+                    </div>
+                    <h3 className="text-sm font-bold mt-0.5">{a.title}</h3>
+                    <p className="text-xs text-slate-500 line-clamp-2 mt-1">
+                      {a.summary || a.content}
+                    </p>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditAnnId(a.id)
+                        setAnnTitle(a.title)
+                        setAnnCategory(
+                          a.category as 'pengumuman' | 'berita' | 'agenda' | 'regulasi'
+                        )
+                        setAnnSummary(a.summary ?? '')
+                        setAnnContent(a.content)
+                        setAnnCover(a.cover_url ?? '')
+                        setAnnPinned(a.is_pinned)
+                        setAnnPublished(a.is_published)
+                      }}
+                      className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDialog({
+                          title: 'Hapus Pengumuman?',
+                          message: `Hapus "${a.title}"?`,
+                          confirmLabel: 'Hapus',
+                          variant: 'danger',
+                          onConfirm: async () => {
+                            await supabase.from('pengkab_announcements').delete().eq('id', a.id)
+                            refresh()
+                          },
+                        })
+                      }
+                      className="rounded-lg bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-3 py-1.5 text-xs font-bold"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: VALIDASI KEANGGOTAAN ATLET BARU */}
+      {tab === 'memberships' && (
+        <div className="space-y-3">
+          {memberships.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-sm text-slate-500">
+              Belum ada permohonan keanggotaan atlet baru.
+            </div>
+          ) : (
+            memberships.map((req) => (
+              <div
+                key={req.id}
+                className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-extrabold">{req.full_name}</h3>
+                    <p className="text-xs text-slate-500">
+                      PB Tujuan: <strong>{clubMap.get(req.club_id) ?? 'PB'}</strong> • ID PBSI:{' '}
+                      <strong>{req.pbsi_id}</strong> • NIK: <strong>{req.nik}</strong>
+                    </p>
+                    {req.club_note && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                        Catatan Admin PB: <em>{req.club_note}</em>
+                      </p>
+                    )}
+                  </div>
+                  <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1 text-[11px] font-bold">
+                    {req.status === 'pending_club'
+                      ? '⏳ Menunggu Verifikasi PB'
+                      : req.status === 'pending_pengkab'
+                        ? '🏛️ Menunggu Validasi Pengkab'
+                        : req.status === 'approved'
+                          ? '✅ Sah & Aktif'
+                          : '❌ Ditolak'}
+                  </span>
+                </div>
+
+                {(req.status === 'pending_pengkab' || req.status === 'pending_club') && (
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                    <input
+                      type="text"
+                      value={noteById[req.id] ?? ''}
+                      onChange={(e) =>
+                        setNoteById((prev) => ({ ...prev, [req.id]: e.target.value }))
+                      }
+                      placeholder="Catatan validasi Pengkab (opsional)..."
+                      className="w-full rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleReviewMembership(req.id, 'approve', noteById[req.id] ?? '')
+                        }
+                        className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 text-xs font-bold"
+                      >
+                        ✓{' '}
+                        {req.status === 'pending_pengkab'
+                          ? 'Validasi & Sahkan Anggota PB'
+                          : 'Setujui Tahap PB'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void handleReviewMembership(req.id, 'reject', noteById[req.id] ?? '')
+                        }
+                        className="rounded-lg bg-red-600 hover:bg-red-500 text-white px-4 py-2 text-xs font-bold"
+                      >
+                        ✕ Tolak
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: STATUS PB ANGGOTA */}
+      {tab === 'clubs' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {clubs.map((c) => (
+            <div
+              key={c.id}
+              className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-bold truncate">{c.name}</p>
+                <p className="text-xs text-slate-500 truncate">
+                  {c.district ? `Kec. ${c.district}` : 'Kab. Pohuwato'} • Status:{' '}
+                  <strong className="uppercase">{c.status}</strong>
+                </p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                {c.status !== 'active' ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleUpdateClubStatus(c.id, 'active')}
+                    className="rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-xs font-bold"
+                  >
+                    Aktifkan
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleUpdateClubStatus(c.id, 'inactive')}
+                    className="rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3 py-1.5 text-xs font-bold"
+                  >
+                    Nonaktifkan
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ConfirmModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />
+    </div>
+  )
+}

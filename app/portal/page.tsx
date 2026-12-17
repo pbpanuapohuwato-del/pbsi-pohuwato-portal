@@ -1,0 +1,274 @@
+import Link from 'next/link'
+import { requireSession, roleLabel } from '@/utils/auth'
+import { createClient } from '@/utils/supabase/server'
+
+export const dynamic = 'force-dynamic'
+
+export default async function PortalHomePage() {
+  const session = await requireSession()
+  const supabase = await createClient()
+
+  const [myAthleteRes, pendingMembershipsRes, pendingTransfersRes, clubsCountRes, athletesCountRes] =
+    await Promise.all([
+      supabase.from('athletes').select('*').eq('user_id', session.userId).maybeSingle(),
+      session.role === 'super_admin'
+        ? supabase
+            .from('athlete_membership_requests')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'pending_pengkab')
+        : session.role === 'club_admin' && session.profile.club_id
+          ? supabase
+              .from('athlete_membership_requests')
+              .select('id', { count: 'exact', head: true })
+              .eq('club_id', session.profile.club_id)
+              .eq('status', 'pending_club')
+          : Promise.resolve({ count: 0 }),
+      session.role === 'super_admin'
+        ? supabase
+            .from('athlete_transfer_requests')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'pending_pengkab')
+        : session.role === 'club_admin' && session.profile.club_id
+          ? supabase
+              .from('athlete_transfer_requests')
+              .select('id', { count: 'exact', head: true })
+              .or(
+                `and(target_club_id.eq.${session.profile.club_id},status.eq.pending_target_club),and(origin_club_id.eq.${session.profile.club_id},status.eq.pending_origin_club)`
+              )
+          : Promise.resolve({ count: 0 }),
+      supabase.from('clubs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+      supabase.from('public_club_athletes').select('id', { count: 'exact', head: true }),
+    ])
+
+  const myAthlete = myAthleteRes.data
+  const pendingMemCount = pendingMembershipsRes.count ?? 0
+  const pendingTransCount = pendingTransfersRes.count ?? 0
+
+  return (
+    <div className="max-w-6xl mx-auto p-4 sm:p-8 space-y-6">
+      {/* Header Selamat Datang */}
+      <div className="rounded-2xl bg-gradient-to-r from-[#0f2557] to-[#1e3a8a] text-white p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-bold">
+            {roleLabel(session.role)}
+          </span>
+          <h1 className="text-2xl font-extrabold mt-2">
+            Selamat Datang, {session.profile.full_name}
+          </h1>
+          <p className="text-xs sm:text-sm text-blue-100 mt-1">
+            {session.profile.club_name
+              ? `Terdaftar di ${session.profile.club_name}`
+              : 'Portal Resmi Pengurus Kabupaten PBSI Pohuwato'}
+          </p>
+        </div>
+        <Link
+          href="/portal/chat"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2.5 text-xs font-extrabold transition shrink-0"
+        >
+          💬 Buka Ruang Ngobrol
+        </Link>
+      </div>
+
+      {/* Peringatan Onboarding untuk Atlet yang belum sinkron ID PBSI & NIK */}
+      {session.role === 'athlete' && !myAthlete && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border-2 border-amber-300 dark:border-amber-500/40 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-extrabold text-amber-900 dark:text-amber-300">
+              ⚠️ Lengkapi Sinkronisasi ID PBSI &amp; NIK Anda
+            </h2>
+            <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-200/90 leading-relaxed">
+              Akun Anda belum terhubung dengan data master atlet PBSI Pohuwato. Masukkan{' '}
+              <strong>ID PBSI dan NIK</strong> untuk menarik data yang pernah diinput PB Anda,
+              atau ajukan permohonan menjadi anggota PB resmi.
+            </p>
+          </div>
+          <Link
+            href="/portal/atlet"
+            className="rounded-xl bg-[#0f2557] hover:bg-blue-900 text-white px-5 py-2.5 text-xs font-bold text-center shrink-0 transition"
+          >
+            Sinkronkan Sekarang →
+          </Link>
+        </div>
+      )}
+
+      {/* Info Status Akun PB Pending */}
+      {session.role === 'club_admin' && session.profile.account_status !== 'approved' && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40 p-5 text-sm text-amber-900 dark:text-amber-200">
+          <strong>Status Akun PB: Menunggu Verifikasi Pengkab.</strong> Beberapa fitur operasional
+          PB akan aktif penuh setelah Admin Pengkab PBSI Pohuwato menyetujui akun Anda.
+        </div>
+      )}
+
+      {/* Ringkasan Statistik */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Total PB Aktif</p>
+          <p className="text-2xl font-extrabold text-[#0f2557] dark:text-blue-400 mt-1">
+            {clubsCountRes.count ?? 0}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Total Atlet Terdata</p>
+          <p className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1">
+            {athletesCountRes.count ?? 0}
+          </p>
+        </div>
+        {(session.role === 'super_admin' || session.role === 'club_admin') && (
+          <>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Permohonan Anggota Baru</p>
+              <p className="text-2xl font-extrabold text-amber-700 dark:text-amber-400 mt-1">
+                {pendingMemCount}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Mutasi Menunggu Aksi</p>
+              <p className="text-2xl font-extrabold text-red-700 dark:text-red-400 mt-1">
+                {pendingTransCount}
+              </p>
+            </div>
+          </>
+        )}
+        {session.role === 'athlete' && (
+          <>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Status Keanggotaan</p>
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-2">
+                {myAthlete ? '✅ Aktif Terdaftar' : '⏳ Belum Tersinkron'}
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">PB Saat Ini</p>
+              <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-2 truncate">
+                {myAthlete?.club_name || '-'}
+              </p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Kartu Menu Cepat Sesuai Peran */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {session.role === 'athlete' && (
+          <>
+            <Link
+              href="/portal/atlet"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🪪</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {myAthlete ? 'Perbarui Data Pribadi Atlet' : 'Sinkronisasi ID PBSI & NIK'}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {myAthlete
+                  ? 'Lengkapi biodata, foto wajah, KTP, dan berkas persyaratan agar siap mengikuti turnamen.'
+                  : 'Tarik data atlet yang sudah diinput PB atau ajukan pendaftaran menjadi anggota PB resmi.'}
+              </p>
+            </Link>
+            <Link
+              href="/portal/mutasi"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🔄</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Ajukan Mutasi PB
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Pindah PB secara resmi melalui persetujuan PB tujuan, PB asal, dan validasi Pengkab
+                PBSI Pohuwato.
+              </p>
+            </Link>
+          </>
+        )}
+
+        {session.role === 'club_admin' && (
+          <>
+            <Link
+              href="/portal/pb"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🏢</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Kelola PB, Pengurus &amp; Atlet
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Perbarui profil &amp; struktur pengurus PB, kelola atlet, serta verifikasi atlet
+                baru yang mengajukan masuk ke PB Anda ({pendingMemCount} menunggu).
+              </p>
+            </Link>
+            <Link
+              href="/portal/mutasi"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🔄</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Persetujuan Mutasi PB
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Proses permohonan atlet masuk (sebagai PB tujuan) dan pelepasan atlet (sebagai PB
+                asal) ({pendingTransCount} menunggu).
+              </p>
+            </Link>
+          </>
+        )}
+
+        {session.role === 'super_admin' && (
+          <>
+            <Link
+              href="/portal/pengkab"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🏛️</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Manajemen Pengkab PBSI
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Atur profil Pengkab, struktur pengurus, pengumuman resmi, dan validasi akhir
+                keanggotaan atlet ({pendingMemCount} menunggu).
+              </p>
+            </Link>
+            <Link
+              href="/portal/mutasi"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🔄</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Validasi Akhir Mutasi PB
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Sahkan perpindahan atlet antar-PB yang telah disetujui PB tujuan dan PB asal (
+                {pendingTransCount} menunggu).
+              </p>
+            </Link>
+            <Link
+              href="/portal/pb"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🏢</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Direktori &amp; Kelola PB
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Lihat &amp; kelola seluruh PB anggota, struktur pengurus PB, serta daftar atletnya.
+              </p>
+            </Link>
+          </>
+        )}
+
+        <Link
+          href="/portal/chat"
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+        >
+          <span className="text-2xl">💬</span>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            Ruang Ngobrol Komunitas
+          </h3>
+          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            Grup obrolan real-time ala WhatsApp untuk silaturahmi pengurus, PB, pelatih, dan atlet
+            PBSI Pohuwato.
+          </p>
+        </Link>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --brand-navy: #0f2557;
+  --brand-red: #b91c1c;
+}
+
+.dark {
+  --bg-page: #0b1120;
+  --bg-card: #111c33;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+html,
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
