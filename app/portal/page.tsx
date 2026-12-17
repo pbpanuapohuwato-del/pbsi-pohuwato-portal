@@ -8,6 +8,19 @@ export default async function PortalHomePage() {
   const session = await requireSession()
   const supabase = await createClient()
 
+  let clubAdminClubIds: string[] = []
+  if (session.role === 'club_admin') {
+    const [ownedRes, managedRes] = await Promise.all([
+      supabase.from('clubs').select('id').eq('admin_user_id', session.userId),
+      supabase.from('club_managers').select('club_id').eq('user_id', session.userId),
+    ])
+    const set = new Set<string>()
+    if (session.profile.club_id) set.add(session.profile.club_id)
+    for (const c of ownedRes.data ?? []) set.add(c.id)
+    for (const m of managedRes.data ?? []) set.add(m.club_id)
+    clubAdminClubIds = Array.from(set)
+  }
+
   const [myAthleteRes, pendingMembershipsRes, pendingTransfersRes, clubsCountRes, athletesCountRes] =
     await Promise.all([
       supabase.from('athletes').select('*').eq('user_id', session.userId).maybeSingle(),
@@ -16,11 +29,11 @@ export default async function PortalHomePage() {
             .from('athlete_membership_requests')
             .select('id', { count: 'exact', head: true })
             .eq('status', 'pending_pengkab')
-        : session.role === 'club_admin' && session.profile.club_id
+        : session.role === 'club_admin' && clubAdminClubIds.length > 0
           ? supabase
               .from('athlete_membership_requests')
               .select('id', { count: 'exact', head: true })
-              .eq('club_id', session.profile.club_id)
+              .in('club_id', clubAdminClubIds)
               .eq('status', 'pending_club')
           : Promise.resolve({ count: 0 }),
       session.role === 'super_admin'
@@ -28,12 +41,17 @@ export default async function PortalHomePage() {
             .from('athlete_transfer_requests')
             .select('id', { count: 'exact', head: true })
             .eq('status', 'pending_pengkab')
-        : session.role === 'club_admin' && session.profile.club_id
+        : session.role === 'club_admin' && clubAdminClubIds.length > 0
           ? supabase
               .from('athlete_transfer_requests')
               .select('id', { count: 'exact', head: true })
               .or(
-                `and(target_club_id.eq.${session.profile.club_id},status.eq.pending_target_club),and(origin_club_id.eq.${session.profile.club_id},status.eq.pending_origin_club)`
+                clubAdminClubIds
+                  .map(
+                    (cid) =>
+                      `and(target_club_id.eq.${cid},status.eq.pending_target_club),and(origin_club_id.eq.${cid},status.eq.pending_origin_club)`
+                  )
+                  .join(',')
               )
           : Promise.resolve({ count: 0 }),
       supabase
@@ -57,9 +75,19 @@ export default async function PortalHomePage() {
       {/* Header Selamat Datang */}
       <div className="rounded-2xl bg-gradient-to-r from-[#0f2557] to-[#1e3a8a] text-white p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-bold">
-            {roleLabel(session.role)}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-bold">
+              {roleLabel(session.role)}
+            </span>
+            {session.roles.length > 1 && (
+              <Link
+                href="/pilih-peran"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 hover:bg-amber-400/30 transition"
+              >
+                🔄 Ganti Peran ({session.roles.length})
+              </Link>
+            )}
+          </div>
           <h1 className="text-2xl font-extrabold mt-2">
             Selamat Datang, {session.profile.full_name}
           </h1>

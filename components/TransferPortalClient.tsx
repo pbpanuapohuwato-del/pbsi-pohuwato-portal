@@ -48,23 +48,25 @@ async function fetchTransfersBundle(
   supabase: ReturnType<typeof createClient>,
   userId: string
 ) {
-  const [transfersRes, clubsRes, athletesRes, myAthleteRes, ownedClubsRes] = await Promise.all([
-    supabase
-      .from('athlete_transfer_requests')
-      .select('*')
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('clubs')
-      .select('*')
-      .eq('status', 'active')
-      .eq('club_scope', 'pohuwato_member')
-      .order('name', { ascending: true }),
-    supabase.from('athletes').select('id, full_name, pbsi_id, nik, club_id, club_name, photo_url'),
-    supabase.from('athletes').select('*').eq('user_id', userId).maybeSingle(),
-    supabase.from('clubs').select('id').eq('admin_user_id', userId),
-  ])
+  const [transfersRes, clubsRes, athletesRes, myAthleteRes, ownedClubsRes, managedClubsRes] =
+    await Promise.all([
+      supabase
+        .from('athlete_transfer_requests')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('clubs')
+        .select('*')
+        .eq('status', 'active')
+        .eq('club_scope', 'pohuwato_member')
+        .order('name', { ascending: true }),
+      supabase.from('athletes').select('id, full_name, pbsi_id, nik, club_id, club_name, photo_url'),
+      supabase.from('athletes').select('*').eq('user_id', userId).maybeSingle(),
+      supabase.from('clubs').select('id').eq('admin_user_id', userId),
+      supabase.from('club_managers').select('club_id').eq('user_id', userId),
+    ])
 
-  return { transfersRes, clubsRes, athletesRes, myAthleteRes, ownedClubsRes }
+  return { transfersRes, clubsRes, athletesRes, myAthleteRes, ownedClubsRes, managedClubsRes }
 }
 
 export default function TransferPortalClient({
@@ -131,6 +133,7 @@ export default function TransferPortalClient({
       const ids = new Set<string>()
       if (userClubId) ids.add(userClubId)
       for (const c of res.ownedClubsRes.data ?? []) ids.add(c.id)
+      for (const m of res.managedClubsRes.data ?? []) ids.add(m.club_id)
       setManagedClubIds(Array.from(ids))
       setLoading(false)
     },

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
+import { setPortalActiveRoleCookieClient } from '@/utils/roleMeta'
 import ThemeToggle from '@/components/ThemeToggle'
 
 type AuthTab = 'login' | 'register_athlete' | 'register_pb' | 'forgot'
@@ -105,7 +106,8 @@ function LoginInner() {
       return
     }
 
-    router.push('/portal')
+    setPortalActiveRoleCookieClient(null)
+    router.push('/pilih-peran')
     router.refresh()
   }
 

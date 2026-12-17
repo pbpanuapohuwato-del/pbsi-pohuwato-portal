@@ -1,16 +1,33 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import type { AppRole, Tables } from '@/utils/database.types'
+import {
+  ALL_APP_ROLES,
+  PORTAL_ACTIVE_ROLE_COOKIE,
+  PORTAL_NATIVE_ROLES,
+  normalizeAppRoles,
+} from '@/utils/roleMeta'
 
 export type PortalSession = {
   userId: string
   email: string
+  /** Peran aktif saat ini di Portal (diverifikasi terhadap profiles.roles). */
   role: AppRole
+  /** Peran utama default pada profiles.role. */
+  primaryRole: AppRole
+  /** Seluruh peran yang dimiliki akun ini (multi-role). */
+  roles: AppRole[]
+  hasExplicitActiveRole: boolean
   profile: Tables<'profiles'>
 }
 
+function toAppRole(value: string | null | undefined): AppRole {
+  return ALL_APP_ROLES.includes(value as AppRole) ? (value as AppRole) : 'athlete'
+}
+
 export async function getSession(): Promise<PortalSession | null> {
-  const supabase = await createClient()
+  const [supabase, cookieStore] = await Promise.all([createClient(), cookies()])
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -25,10 +42,29 @@ export async function getSession(): Promise<PortalSession | null> {
 
   if (!profile) return null
 
+  const primaryRole = toAppRole(profile.role)
+  const roles = normalizeAppRoles(primaryRole, profile.roles)
+  const cookieRaw = cookieStore.get(PORTAL_ACTIVE_ROLE_COOKIE)?.value
+  const hasExplicitActiveRole = Boolean(
+    cookieRaw && roles.includes(cookieRaw as AppRole)
+  )
+
+  const nativeRoles = roles.filter((r) => PORTAL_NATIVE_ROLES.includes(r))
+  const fallbackRole: AppRole = PORTAL_NATIVE_ROLES.includes(primaryRole)
+    ? primaryRole
+    : nativeRoles[0] ?? roles[0]
+
+  const activeRole: AppRole = hasExplicitActiveRole
+    ? (cookieRaw as AppRole)
+    : fallbackRole
+
   return {
     userId: user.id,
     email: user.email ?? '',
-    role: profile.role,
+    role: activeRole,
+    primaryRole,
+    roles,
+    hasExplicitActiveRole,
     profile,
   }
 }
@@ -41,7 +77,8 @@ export async function requireSession(): Promise<PortalSession> {
 
 export async function requireRoles(allowed: AppRole[]): Promise<PortalSession> {
   const session = await requireSession()
-  if (!allowed.includes(session.role)) {
+  const hasAccess = session.roles.some((r) => allowed.includes(r))
+  if (!hasAccess) {
     redirect('/portal')
   }
   return session

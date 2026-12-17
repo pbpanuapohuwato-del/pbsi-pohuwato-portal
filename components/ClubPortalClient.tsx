@@ -8,7 +8,20 @@ import type { AppRole, Tables } from '@/utils/database.types'
 import { resizeAndCropSquareImage } from '@/utils/imageUpload'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
-type PbTab = 'profile' | 'athletes' | 'membership'
+type PbTab = 'profile' | 'athletes' | 'membership' | 'managers'
+
+type EligibleManagerRow = {
+  user_id: string
+  athlete_id: string | null
+  full_name: string
+  email: string | null
+  avatar_url: string | null
+  pbsi_id: string | null
+  is_primary_admin: boolean
+  is_manager: boolean
+  position_label: string | null
+  assigned_at: string | null
+}
 
 async function fetchClubsScope(
   supabase: ReturnType<typeof createClient>,
@@ -16,23 +29,50 @@ async function fetchClubsScope(
   role: AppRole,
   userClubId: string | null
 ) {
-  let clubsQuery = supabase.from('clubs').select('*').order('name', { ascending: true })
-  if (role !== 'super_admin') {
-    if (userClubId) {
-      clubsQuery = clubsQuery.or(`admin_user_id.eq.${userId},id.eq.${userClubId}`)
-    } else {
-      clubsQuery = clubsQuery.eq('admin_user_id', userId)
-    }
+  if (role === 'super_admin') {
+    const { data } = await supabase.from('clubs').select('*').order('name', { ascending: true })
+    return data ?? []
   }
-  const { data } = await clubsQuery
-  return data ?? []
+
+  const [ownedRes, managedRes] = await Promise.all([
+    userClubId
+      ? supabase
+          .from('clubs')
+          .select('*')
+          .or(`admin_user_id.eq.${userId},id.eq.${userClubId}`)
+          .order('name', { ascending: true })
+      : supabase
+          .from('clubs')
+          .select('*')
+          .eq('admin_user_id', userId)
+          .order('name', { ascending: true }),
+    supabase.from('club_managers').select('club_id').eq('user_id', userId),
+  ])
+
+  const clubMap = new Map<string, Tables<'clubs'>>()
+  for (const c of ownedRes.data ?? []) clubMap.set(c.id, c)
+
+  const extraIds = (managedRes.data ?? [])
+    .map((m) => m.club_id)
+    .filter((id) => !clubMap.has(id))
+
+  if (extraIds.length > 0) {
+    const { data: extraClubs } = await supabase
+      .from('clubs')
+      .select('*')
+      .in('id', extraIds)
+      .order('name', { ascending: true })
+    for (const c of extraClubs ?? []) clubMap.set(c.id, c)
+  }
+
+  return Array.from(clubMap.values()).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 async function fetchClubDetailBundle(
   supabase: ReturnType<typeof createClient>,
   clubId: string
 ) {
-  const [officialsRes, athletesRes, memReqRes] = await Promise.all([
+  const [officialsRes, athletesRes, memReqRes, managersRes] = await Promise.all([
     supabase
       .from('club_officials')
       .select('*')
@@ -49,8 +89,9 @@ async function fetchClubDetailBundle(
       .select('*')
       .eq('club_id', clubId)
       .order('created_at', { ascending: false }),
+    supabase.rpc('club_list_eligible_managers', { p_club_id: clubId }),
   ])
-  return { officialsRes, athletesRes, memReqRes }
+  return { officialsRes, athletesRes, memReqRes, managersRes }
 }
 
 export default function ClubPortalClient({
@@ -69,6 +110,8 @@ export default function ClubPortalClient({
   const [officials, setOfficials] = useState<Tables<'club_officials'>[]>([])
   const [athletes, setAthletes] = useState<Tables<'athletes'>[]>([])
   const [memRequests, setMemRequests] = useState<Tables<'athlete_membership_requests'>[]>([])
+  const [eligibleManagers, setEligibleManagers] = useState<EligibleManagerRow[]>([])
+  const [managerPositionByUser, setManagerPositionByUser] = useState<Record<string, string>>({})
 
   // Form Profil PB
   const [name, setName] = useState('')
@@ -143,6 +186,7 @@ export default function ClubPortalClient({
         setOfficials(res.officialsRes.data ?? [])
         setAthletes(res.athletesRes.data ?? [])
         setMemRequests(res.memReqRes.data ?? [])
+        setEligibleManagers((res.managersRes.data ?? []) as EligibleManagerRow[])
       })
     },
     [supabase]
@@ -156,6 +200,7 @@ export default function ClubPortalClient({
       setOfficials(res.officialsRes.data ?? [])
       setAthletes(res.athletesRes.data ?? [])
       setMemRequests(res.memReqRes.data ?? [])
+      setEligibleManagers((res.managersRes.data ?? []) as EligibleManagerRow[])
     })
     return () => {
       active = false
@@ -166,6 +211,63 @@ export default function ClubPortalClient({
     () => clubs.find((c) => c.id === selectedClubId) ?? null,
     [clubs, selectedClubId]
   )
+
+  const canAssignManagers = Boolean(
+    selectedClub && (role === 'super_admin' || selectedClub.admin_user_id === userId)
+  )
+
+  const activeManagersCount = useMemo(
+    () => eligibleManagers.filter((m) => m.is_manager).length,
+    [eligibleManagers]
+  )
+
+  const handleAssignManager = async (targetUser: EligibleManagerRow) => {
+    if (!selectedClubId) return
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+    const label = (managerPositionByUser[targetUser.user_id] ?? '').trim() || 'Admin PB Pendamping'
+    const { error } = await supabase.rpc('club_admin_assign_manager', {
+      p_club_id: selectedClubId,
+      p_user_id: targetUser.user_id,
+      p_position_label: label,
+    })
+    setBusy(false)
+    if (error) {
+      setErrorMsg(`Gagal menunjuk Admin PB Pendamping: ${error.message}`)
+      return
+    }
+    setSuccessMsg(
+      `${targetUser.full_name} berhasil ditunjuk sebagai ${label}. Akunnya kini otomatis memiliki akses mode Admin PB!`
+    )
+    loadDetail(selectedClubId)
+  }
+
+  const handleRemoveManager = (targetUser: EligibleManagerRow) => {
+    if (!selectedClubId) return
+    setConfirmDialog({
+      title: 'Cabut Akses Admin PB Pendamping?',
+      message: `Akses Admin PB Pendamping untuk "${targetUser.full_name}" akan dicabut (data dan peran Atlet miliknya tetap aman).`,
+      confirmLabel: 'Ya, Cabut Akses',
+      variant: 'danger',
+      onConfirm: async () => {
+        setBusy(true)
+        setErrorMsg('')
+        setSuccessMsg('')
+        const { error } = await supabase.rpc('club_admin_remove_manager', {
+          p_club_id: selectedClubId,
+          p_user_id: targetUser.user_id,
+        })
+        setBusy(false)
+        if (error) {
+          setErrorMsg(`Gagal mencabut akses: ${error.message}`)
+          return
+        }
+        setSuccessMsg(`Akses Admin PB Pendamping untuk ${targetUser.full_name} telah dicabut.`)
+        loadDetail(selectedClubId)
+      },
+    })
+  }
 
   const handleSelectClub = (id: string) => {
     setSelectedClubId(id)
@@ -390,6 +492,10 @@ export default function ClubPortalClient({
             {
               id: 'membership',
               label: `🪪 Verifikasi Calon Anggota (${pendingMemCount})`,
+            },
+            {
+              id: 'managers',
+              label: `🔑 Admin PB Pendamping (${activeManagersCount}/5)`,
             },
           ] as const
         ).map((item) => (
@@ -845,6 +951,134 @@ export default function ClubPortalClient({
                 )}
               </div>
             ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: ADMIN PB PENDAMPING (OPSI A) */}
+      {tab === 'managers' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 p-4 text-xs text-slate-700 dark:text-blue-100 space-y-1">
+            <p className="font-extrabold text-[#0f2557] dark:text-blue-200">
+              🔑 Penunjukan Admin PB Pendamping (Maks. 5 Orang per PB)
+            </p>
+            <p className="leading-relaxed">
+              Admin PB Utama dapat menunjuk atlet/anggota PB yang sudah menautkan akunnya (misalnya{' '}
+              <strong>Sekretaris PB</strong>, <strong>Official PB</strong>, atau{' '}
+              <strong>Wakil Ketua PB</strong>) agar memperoleh akses <strong>Admin PB</strong>{' '}
+              tambahan tanpa menghilangkan peran <strong>Atlet</strong> miliknya. Mereka dapat
+              berpindah mode akses kapan saja lewat foto profil.
+            </p>
+            {!canAssignManagers && (
+              <p className="font-semibold text-amber-800 dark:text-amber-300 pt-1">
+                ℹ️ Anda login sebagai Admin PB Pendamping. Hanya Admin PB Utama atau Admin Pengkab
+                PBSI yang dapat menambah atau mencabut Admin PB Pendamping.
+              </p>
+            )}
+          </div>
+
+          {eligibleManagers.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Belum Ada Anggota PB yang Menautkan Akun Login
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Minta anggota/pengurus PB Anda mendaftar akun di Portal PBSI dan melakukan
+                sinkronisasi <strong>ID PBSI &amp; NIK</strong> agar namanya muncul di daftar ini.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {eligibleManagers.map((m) => (
+                <div
+                  key={m.user_id}
+                  className={`rounded-2xl border p-4 space-y-3 ${
+                    m.is_primary_admin
+                      ? 'bg-amber-50/60 dark:bg-amber-500/10 border-amber-300 dark:border-amber-500/40'
+                      : m.is_manager
+                        ? 'bg-emerald-50/60 dark:bg-emerald-500/10 border-emerald-300 dark:border-emerald-500/40'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    {m.avatar_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={m.avatar_url}
+                        alt={m.full_name}
+                        className="w-11 h-11 rounded-full object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-[#0f2557] text-white flex items-center justify-center text-sm font-extrabold shrink-0">
+                        {m.full_name.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {m.full_name}
+                        </p>
+                        {m.is_primary_admin ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-500/30 text-amber-900 dark:text-amber-200">
+                            ⭐ Admin PB Utama
+                          </span>
+                        ) : m.is_manager ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-500/30 text-emerald-900 dark:text-emerald-200">
+                            ✓ {m.position_label || 'Admin PB Pendamping'}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            Anggota / Atlet
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {m.email || '-'}
+                        {m.pbsi_id ? ` • PBSI: ${m.pbsi_id}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {canAssignManagers && !m.is_primary_admin && (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+                      {!m.is_manager ? (
+                        <>
+                          <input
+                            type="text"
+                            value={managerPositionByUser[m.user_id] ?? ''}
+                            onChange={(e) =>
+                              setManagerPositionByUser((prev) => ({
+                                ...prev,
+                                [m.user_id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Jabatan (mis. Sekretaris PB / Official)"
+                            className="flex-1 min-w-[160px] rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy || activeManagersCount >= 5}
+                            onClick={() => void handleAssignManager(m)}
+                            className="rounded-lg bg-[#0f2557] hover:bg-blue-900 text-white px-3.5 py-1.5 text-xs font-bold disabled:opacity-50"
+                          >
+                            + Tunjuk Admin Pendamping
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleRemoveManager(m)}
+                          className="rounded-lg bg-red-600/15 border border-red-500/30 hover:bg-red-600/25 text-red-700 dark:text-red-300 px-3.5 py-1.5 text-xs font-bold disabled:opacity-50"
+                        >
+                          ✕ Cabut Akses Admin PB
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

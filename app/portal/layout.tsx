@@ -104,6 +104,7 @@ export default async function PortalLayout({ children }: { children: React.React
   return (
     <PortalShell
       role={session.role}
+      roles={session.roles}
       roleText={roleLabel(session.role)}
       userName={session.profile.full_name}
       avatarUrl={session.profile.avatar_url}

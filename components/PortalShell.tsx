@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { AppRole } from '@/utils/database.types'
+import { PORTAL_ROLE_META, setPortalActiveRoleCookieClient } from '@/utils/roleMeta'
 import ThemeToggle from '@/components/ThemeToggle'
 
 export type PortalNavItem = {
@@ -17,6 +18,7 @@ export type PortalNavItem = {
 
 export default function PortalShell({
   role,
+  roles,
   roleText,
   userName,
   avatarUrl,
@@ -28,6 +30,7 @@ export default function PortalShell({
   children,
 }: {
   role: AppRole
+  roles: AppRole[]
   roleText: string
   userName: string
   avatarUrl: string | null
@@ -39,9 +42,36 @@ export default function PortalShell({
   children: React.ReactNode
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const desktopMenuRef = useRef<HTMLDivElement | null>(null)
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null)
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
+
+  // Tutup popover profil saat klik di luar atau tekan Escape
+  useEffect(() => {
+    if (!profileMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        desktopMenuRef.current?.contains(target) ||
+        mobileMenuRef.current?.contains(target)
+      ) {
+        return
+      }
+      setProfileMenuOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [profileMenuOpen])
 
   // Auto-logout setelah 30 menit tanpa aktivitas (termasuk saat perangkat sleep/bangun)
   useEffect(() => {
@@ -114,15 +144,111 @@ export default function PortalShell({
 
   const navigate = (href: string) => {
     setMoreOpen(false)
+    setProfileMenuOpen(false)
     router.push(href)
+  }
+
+  const handleSwitchPortalRole = (targetRole: AppRole) => {
+    setProfileMenuOpen(false)
+    setMoreOpen(false)
+    setPortalActiveRoleCookieClient(targetRole)
+    router.push('/portal')
+    router.refresh()
   }
 
   const handleLogout = async () => {
     setMoreOpen(false)
+    setProfileMenuOpen(false)
+    setPortalActiveRoleCookieClient(null)
     await supabase.auth.signOut()
     router.push('/login')
     router.refresh()
   }
+
+  const effectiveRoles = roles.length > 0 ? roles : [role]
+  const hasMultiRole = effectiveRoles.length > 1
+  const baseTournamentUrl = tournamentAppUrl.replace(/\/$/, '')
+
+  const renderProfileMenuContent = () => (
+    <div className="space-y-2.5 text-slate-900 dark:text-slate-100">
+      <div className="pb-2.5 border-b border-slate-200 dark:border-slate-700">
+        <p className="text-xs font-extrabold truncate">{userName || email}</p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{email}</p>
+        <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-blue-50 dark:bg-blue-500/20 border border-blue-200 dark:border-blue-500/30 px-2 py-0.5 text-[10px] font-bold text-[#0f2557] dark:text-blue-200">
+          {PORTAL_ROLE_META[role]?.icon ?? '👤'} Aktif: {roleText}
+        </span>
+      </div>
+
+      {hasMultiRole && (
+        <div className="space-y-1.5 pb-2.5 border-b border-slate-200 dark:border-slate-700">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+            🔄 Berpindah Mode Akses
+          </p>
+          {effectiveRoles.map((r) => {
+            const meta = PORTAL_ROLE_META[r]
+            if (!meta.isPortalNative) {
+              return (
+                <a
+                  key={r}
+                  href={`${baseTournamentUrl}${meta.tournamentPath}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setProfileMenuOpen(false)}
+                  className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span>{meta.icon}</span>
+                    <span className="truncate">{meta.label}</span>
+                  </span>
+                  <span className="text-[10px] font-bold shrink-0">Turnamen ↗</span>
+                </a>
+              )
+            }
+            const isCurrent = role === r
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => handleSwitchPortalRole(r)}
+                className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-left transition ${
+                  isCurrent
+                    ? 'bg-[#0f2557] text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span>{meta.icon}</span>
+                  <span className="truncate">{meta.label}</span>
+                </span>
+                <span className="text-[10px] font-bold shrink-0">
+                  {isCurrent ? '✓ Aktif' : 'Pindah →'}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <button
+          type="button"
+          onClick={() => navigate('/portal/profil')}
+          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left"
+        >
+          <span>⚙️</span>
+          <span>Profil &amp; Password</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 transition text-left"
+        >
+          <span>🚪</span>
+          <span>Keluar (Logout)</span>
+        </button>
+      </div>
+    </div>
+  )
 
   const primaryMobile = items.filter((i) => i.primaryMobile).slice(0, 3)
 
@@ -153,31 +279,39 @@ export default function PortalShell({
               </div>
             </Link>
 
-            <button
-              type="button"
-              onClick={() => navigate('/portal/profil')}
-              className="mt-4 w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 p-2.5 text-left transition"
-              title="Edit Profil Akun"
-            >
-              {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={avatarUrl}
-                  alt={userName}
-                  className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs font-extrabold shrink-0">
-                  {initial}
+            <div ref={desktopMenuRef} className="relative mt-4">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                className="w-full flex items-center gap-3 rounded-xl bg-white/10 hover:bg-white/15 p-2.5 text-left transition"
+                title={hasMultiRole ? 'Profil & Ganti Peran' : 'Menu Profil Akun'}
+              >
+                {avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarUrl}
+                    alt={userName}
+                    className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs font-extrabold shrink-0">
+                    {initial}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-white truncate">{userName || email}</p>
+                  <p className="text-[10px] text-blue-200 truncate">
+                    {roleText} {hasMultiRole ? `• ${effectiveRoles.length} Peran ▾` : '• Profil ▾'}
+                  </p>
+                </div>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 shadow-2xl">
+                  {renderProfileMenuContent()}
                 </div>
               )}
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white truncate">{userName || email}</p>
-                <p className="text-[10px] text-blue-200 truncate">
-                  {roleText} • Profil
-                </p>
-              </div>
-            </button>
+            </div>
           </div>
 
           <nav className="space-y-1">
@@ -266,25 +400,41 @@ export default function PortalShell({
         </Link>
         <div className="flex items-center gap-2 shrink-0">
           <ThemeToggle compact />
-          <button
-            type="button"
-            onClick={() => navigate('/portal/profil')}
-            className="rounded-full"
-            title="Profil Akun"
-          >
-            {avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarUrl}
-                alt={userName}
-                className="w-8 h-8 rounded-full object-cover border border-white/40"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs font-extrabold">
-                {initial}
+          <div ref={mobileMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((v) => !v)}
+              className="relative rounded-full"
+              title={hasMultiRole ? 'Profil & Ganti Peran' : 'Menu Profil Akun'}
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={userName}
+                  className="w-8 h-8 rounded-full object-cover border border-white/40"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs font-extrabold">
+                  {initial}
+                </div>
+              )}
+              {hasMultiRole && (
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black flex items-center justify-center border border-[#0f2557]"
+                  title={`${effectiveRoles.length} mode akses`}
+                >
+                  {effectiveRoles.length}
+                </span>
+              )}
+            </button>
+
+            {profileMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 w-64 z-50 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 shadow-2xl">
+                {renderProfileMenuContent()}
               </div>
             )}
-          </button>
+          </div>
         </div>
       </header>
 
@@ -365,6 +515,58 @@ export default function PortalShell({
                 )
               })}
             </div>
+
+            {hasMultiRole && (
+              <div className="rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0f2557] dark:text-blue-300">
+                  🔄 Ganti Mode Akses ({effectiveRoles.length} Peran)
+                </p>
+                <div className="space-y-1.5">
+                  {effectiveRoles.map((r) => {
+                    const meta = PORTAL_ROLE_META[r]
+                    if (!meta.isPortalNative) {
+                      return (
+                        <a
+                          key={r}
+                          href={`${baseTournamentUrl}${meta.tournamentPath}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setMoreOpen(false)}
+                          className="w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200"
+                        >
+                          <span className="flex items-center gap-2">
+                            <span>{meta.icon}</span>
+                            <span>{meta.label}</span>
+                          </span>
+                          <span className="text-[10px] font-bold">Turnamen ↗</span>
+                        </a>
+                      )
+                    }
+                    const isCurrent = role === r
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => handleSwitchPortalRole(r)}
+                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-left ${
+                          isCurrent
+                            ? 'bg-[#0f2557] text-white'
+                            : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{meta.icon}</span>
+                          <span>{meta.label}</span>
+                        </span>
+                        <span className="text-[10px] font-bold">
+                          {isCurrent ? '✓ Aktif' : 'Pindah →'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <Link
