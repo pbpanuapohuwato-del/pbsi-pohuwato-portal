@@ -12,25 +12,32 @@ import ShareNewsButtons from '@/components/ShareNewsButtons'
 type AdminTab = 'settings' | 'officials' | 'announcements' | 'memberships' | 'clubs'
 
 async function fetchPengkabBundle(supabase: ReturnType<typeof createClient>) {
-  const [settingsRes, officialsRes, annRes, memRes, clubsRes] = await Promise.all([
-    supabase.from('pengkab_settings').select('*').eq('id', 1).maybeSingle(),
-    supabase
-      .from('pengkab_officials')
-      .select('*')
-      .order('sort_order', { ascending: true })
-      .order('full_name', { ascending: true }),
-    supabase
-      .from('pengkab_announcements')
-      .select('*')
-      .order('is_pinned', { ascending: false })
-      .order('published_at', { ascending: false }),
-    supabase
-      .from('athlete_membership_requests')
-      .select('*')
-      .order('created_at', { ascending: false }),
-    supabase.from('clubs').select('*').order('name', { ascending: true }),
-  ])
-  return { settingsRes, officialsRes, annRes, memRes, clubsRes }
+  const [settingsRes, officialsRes, annRes, memRes, clubsRes, athletesLiteRes, pbAdminsRes] =
+    await Promise.all([
+      supabase.from('pengkab_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase
+        .from('pengkab_officials')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('full_name', { ascending: true }),
+      supabase
+        .from('pengkab_announcements')
+        .select('*')
+        .order('is_pinned', { ascending: false })
+        .order('published_at', { ascending: false }),
+      supabase
+        .from('athlete_membership_requests')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase.from('clubs').select('*').order('name', { ascending: true }),
+      supabase.from('athletes').select('id, club_id'),
+      supabase
+        .from('profiles')
+        .select('id, full_name, club_name')
+        .eq('role', 'club_admin')
+        .order('full_name', { ascending: true }),
+    ])
+  return { settingsRes, officialsRes, annRes, memRes, clubsRes, athletesLiteRes, pbAdminsRes }
 }
 
 export default function PengkabAdminClient({ userId }: { userId: string }) {
@@ -39,6 +46,39 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
   const [announcements, setAnnouncements] = useState<Tables<'pengkab_announcements'>[]>([])
   const [memberships, setMemberships] = useState<Tables<'athlete_membership_requests'>[]>([])
   const [clubs, setClubs] = useState<Tables<'clubs'>[]>([])
+  const [athletesLite, setAthletesLite] = useState<{ id: string; club_id: string | null }[]>([])
+  const [pbAdmins, setPbAdmins] = useState<
+    { id: string; full_name: string; club_name: string | null }[]
+  >([])
+
+  // Filter & Modal Manajemen PB Penuh
+  const [clubSearch, setClubSearch] = useState('')
+  const [clubScopeFilter, setClubScopeFilter] = useState<
+    'all' | 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  >('all')
+  const [showClubModal, setShowClubModal] = useState(false)
+  const [editingClubId, setEditingClubId] = useState<string | null>(null)
+  const [clubName, setClubName] = useState('')
+  const [clubPbsiId, setClubPbsiId] = useState('')
+  const [clubLogo, setClubLogo] = useState('')
+  const [clubStatus, setClubStatus] = useState<'active' | 'pending' | 'inactive'>('active')
+  const [clubScope, setClubScope] = useState<
+    'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  >('pohuwato_member')
+  const [clubOrigin, setClubOrigin] = useState('Kab. Pohuwato')
+  const [clubAdminUserId, setClubAdminUserId] = useState('')
+  const [clubChair, setClubChair] = useState('')
+  const [clubSec, setClubSec] = useState('')
+  const [clubTreas, setClubTreas] = useState('')
+  const [clubCoach, setClubCoach] = useState('')
+  const [clubOfficial, setClubOfficial] = useState('')
+  const [clubPhone, setClubPhone] = useState('')
+  const [clubEmail, setClubEmail] = useState('')
+  const [clubDistrict, setClubDistrict] = useState('')
+  const [clubAddress, setClubAddress] = useState('')
+  const [clubSk, setClubSk] = useState('')
+  const [mergeSourceClub, setMergeSourceClub] = useState<Tables<'clubs'> | null>(null)
+  const [mergeTargetClubId, setMergeTargetClubId] = useState('')
 
   // Pengkab Settings Form
   const [orgName, setOrgName] = useState('Pengurus Kabupaten PBSI Pohuwato')
@@ -116,6 +156,8 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
     setAnnouncements(res.annRes.data ?? [])
     setMemberships(res.memRes.data ?? [])
     setClubs(res.clubsRes.data ?? [])
+    setAthletesLite(res.athletesLiteRes.data ?? [])
+    setPbAdmins(res.pbAdminsRes.data ?? [])
     setLoading(false)
   }, [])
 
@@ -134,6 +176,26 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
   }
 
   const clubMap = useMemo(() => new Map(clubs.map((c) => [c.id, c.name])), [clubs])
+  const athleteCountByClub = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const a of athletesLite) {
+      if (a.club_id) m.set(a.club_id, (m.get(a.club_id) ?? 0) + 1)
+    }
+    return m
+  }, [athletesLite])
+  const filteredClubs = useMemo(() => {
+    const q = clubSearch.trim().toLowerCase()
+    return clubs.filter((c) => {
+      if (clubScopeFilter !== 'all' && c.club_scope !== clubScopeFilter) return false
+      if (!q) return true
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.district ?? '').toLowerCase().includes(q) ||
+        (c.origin_region ?? '').toLowerCase().includes(q) ||
+        (c.chairperson_name ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [clubs, clubSearch, clubScopeFilter])
   const pendingPengkabMemCount = memberships.filter((m) => m.status === 'pending_pengkab').length
   const pendingClubsCount = clubs.filter((c) => c.status === 'pending').length
 
@@ -371,6 +433,162 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
     refresh()
   }
 
+  const openClubForm = (existing?: Tables<'clubs'>) => {
+    setErrorMsg('')
+    setSuccessMsg('')
+    if (existing) {
+      setEditingClubId(existing.id)
+      setClubName(existing.name)
+      setClubPbsiId(existing.pbsi_id ?? '')
+      setClubLogo(existing.logo_url ?? '')
+      setClubStatus(
+        existing.status === 'pending' || existing.status === 'inactive'
+          ? existing.status
+          : 'active'
+      )
+      setClubScope(
+        existing.club_scope === 'external_guest'
+          ? 'external_guest'
+          : existing.club_scope === 'pohuwato_non_member'
+            ? 'pohuwato_non_member'
+            : 'pohuwato_member'
+      )
+      setClubOrigin(existing.origin_region ?? 'Kab. Pohuwato')
+      setClubAdminUserId(existing.admin_user_id ?? '')
+      setClubChair(existing.chairperson_name ?? '')
+      setClubSec(existing.secretary_name ?? '')
+      setClubTreas(existing.treasurer_name ?? '')
+      setClubCoach(existing.head_coach_name ?? '')
+      setClubOfficial(existing.official_name ?? '')
+      setClubPhone(existing.phone ?? '')
+      setClubEmail(existing.email ?? '')
+      setClubDistrict(existing.district ?? '')
+      setClubAddress(existing.address ?? '')
+      setClubSk(existing.sk_number ?? '')
+    } else {
+      setEditingClubId(null)
+      setClubName('')
+      setClubPbsiId('')
+      setClubLogo('')
+      setClubStatus('active')
+      setClubScope('pohuwato_member')
+      setClubOrigin('Kab. Pohuwato')
+      setClubAdminUserId('')
+      setClubChair('')
+      setClubSec('')
+      setClubTreas('')
+      setClubCoach('')
+      setClubOfficial('')
+      setClubPhone('')
+      setClubEmail('')
+      setClubDistrict('')
+      setClubAddress('')
+      setClubSk('')
+    }
+    setShowClubModal(true)
+  }
+
+  const handleSaveClubModal = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!clubName.trim()) return
+    setBusy(true)
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    const payload = {
+      name: clubName.trim(),
+      pbsi_id: clubPbsiId.trim() || null,
+      logo_url: clubLogo || null,
+      status: clubStatus,
+      club_scope: clubScope,
+      origin_region:
+        clubOrigin.trim() || (clubScope === 'external_guest' ? 'Luar Pohuwato' : 'Kab. Pohuwato'),
+      admin_user_id: clubAdminUserId || null,
+      chairperson_name: clubChair.trim() || null,
+      secretary_name: clubSec.trim() || null,
+      treasurer_name: clubTreas.trim() || null,
+      head_coach_name: clubCoach.trim() || null,
+      official_name: clubOfficial.trim() || null,
+      phone: clubPhone.trim() || null,
+      email: clubEmail.trim() || null,
+      district: clubDistrict.trim() || null,
+      address: clubAddress.trim() || null,
+      sk_number: clubSk.trim() || null,
+      updated_at: new Date().toISOString(),
+    }
+
+    const { error } = editingClubId
+      ? await supabase.from('clubs').update(payload).eq('id', editingClubId)
+      : await supabase.from('clubs').insert({ ...payload, created_by: userId })
+
+    setBusy(false)
+    if (error) {
+      setErrorMsg(
+        error.code === '23505'
+          ? `Nama PB "${clubName.trim()}" sudah ada. Gunakan tombol Gabungkan untuk menyatukan PB duplikat.`
+          : error.message
+      )
+      return
+    }
+    setShowClubModal(false)
+    setSuccessMsg(
+      editingClubId
+        ? `Data PB "${clubName.trim()}" berhasil diperbarui.`
+        : `PB baru "${clubName.trim()}" berhasil ditambahkan.`
+    )
+    refresh()
+    router.refresh()
+  }
+
+  const handleDeleteClub = (c: Tables<'clubs'>) => {
+    const count = athleteCountByClub.get(c.id) ?? 0
+    setConfirmDialog({
+      title: `Hapus PB "${c.name}" Permanen?`,
+      message:
+        count > 0
+          ? `PB ini memiliki ${count} atlet terhubung. Data atlet tidak ikut terhapus (status PB atlet akan menjadi Tanpa PB). Gunakan tombol Gabungkan jika ingin memindahkan atlet ke PB lain terlebih dahulu.`
+          : `PB "${c.name}" akan dihapus permanen dari database bersama.`,
+      confirmLabel: 'Ya, Hapus Permanen',
+      variant: 'danger',
+      onConfirm: async () => {
+        setBusy(true)
+        const { error } = await supabase.from('clubs').delete().eq('id', c.id)
+        setBusy(false)
+        if (error) {
+          setErrorMsg(`Gagal menghapus PB: ${error.message}`)
+          return
+        }
+        setSuccessMsg(`PB "${c.name}" berhasil dihapus permanen.`)
+        refresh()
+        router.refresh()
+      },
+    })
+  }
+
+  const handleMergeClubs = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!mergeSourceClub || !mergeTargetClubId) return
+    setBusy(true)
+    setErrorMsg('')
+    const { data, error } = await supabase.rpc('admin_merge_clubs', {
+      p_source_club_id: mergeSourceClub.id,
+      p_target_club_id: mergeTargetClubId,
+    })
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    const targetName = clubMap.get(mergeTargetClubId) ?? 'PB Tujuan'
+    setSuccessMsg(
+      `PB "${mergeSourceClub.name}" berhasil digabungkan ke "${targetName}" (${data ?? 0} atlet dipindahkan).`
+    )
+    setMergeSourceClub(null)
+    setMergeTargetClubId('')
+    refresh()
+    router.refresh()
+  }
+
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto p-6 text-sm text-slate-500">
@@ -410,7 +628,7 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
             { id: 'officials', label: `👥 Pengurus Pengkab (${officials.length})` },
             { id: 'announcements', label: `📰 Pengumuman (${announcements.length})` },
             { id: 'memberships', label: `🪪 Validasi Atlet Baru (${pendingPengkabMemCount})` },
-            { id: 'clubs', label: `🏢 Status PB (${pendingClubsCount} baru)` },
+            { id: 'clubs', label: `🏢 Kelola PB (${clubs.length} • ${pendingClubsCount} baru)` },
           ] as const
         ).map((item) => (
           <button
@@ -1061,77 +1279,435 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
         </div>
       )}
 
-      {/* TAB 5: STATUS PB ANGGOTA */}
+      {/* TAB 5: KELOLA PB ANGGOTA PENUH (TAMBAH, EDIT, GABUNGKAN, HAPUS) */}
       {tab === 'clubs' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {clubs.map((c) => (
-            <div
-              key={c.id}
-              className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="text-sm font-bold truncate">{c.name}</p>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      c.club_scope === 'external_guest'
-                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
-                        : c.club_scope === 'pohuwato_non_member'
-                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                          : 'bg-blue-100 text-[#0f2557] dark:bg-blue-500/20 dark:text-blue-300'
-                    }`}
-                  >
-                    {c.club_scope === 'external_guest'
-                      ? `✈️ Tamu (${c.origin_region || 'Luar'})`
-                      : c.club_scope === 'pohuwato_non_member'
-                        ? '🏸 Lokal Non-Anggota'
-                        : '🏛️ Anggota Pohuwato'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 truncate mt-0.5">
-                  {c.district ? `Kec. ${c.district}` : c.origin_region || 'Kab. Pohuwato'} • Status:{' '}
-                  <strong className="uppercase">{c.status}</strong>
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                <select
-                  value={c.club_scope}
-                  disabled={busy}
-                  onChange={(e) =>
-                    void handleToggleClubScope(
-                      c.id,
-                      e.target.value as 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
-                    )
-                  }
-                  className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] font-bold"
-                  title="Ubah klasifikasi PB"
-                >
-                  <option value="pohuwato_member">🏛️ Anggota PBSI</option>
-                  <option value="pohuwato_non_member">🏸 Lokal Non-Anggota</option>
-                  <option value="external_guest">✈️ PB Tamu Luar</option>
-                </select>
-                {c.status !== 'active' ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleUpdateClubStatus(c.id, 'active')}
-                    className="rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-xs font-bold"
-                  >
-                    Aktifkan
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleUpdateClubStatus(c.id, 'inactive')}
-                    className="rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3 py-1.5 text-xs font-bold"
-                  >
-                    Nonaktifkan
-                  </button>
-                )}
-              </div>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <input
+                type="text"
+                value={clubSearch}
+                onChange={(e) => setClubSearch(e.target.value)}
+                placeholder="Cari nama PB, kecamatan, asal daerah..."
+                className="flex-1 min-w-[200px] rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs"
+              />
+              <select
+                value={clubScopeFilter}
+                onChange={(e) =>
+                  setClubScopeFilter(
+                    e.target.value as
+                      | 'all'
+                      | 'pohuwato_member'
+                      | 'pohuwato_non_member'
+                      | 'external_guest'
+                  )
+                }
+                className="rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold"
+              >
+                <option value="all">Semua Jenis PB ({clubs.length})</option>
+                <option value="pohuwato_member">🏛️ Anggota PBSI Pohuwato</option>
+                <option value="pohuwato_non_member">🏸 Lokal Non-Anggota</option>
+                <option value="external_guest">✈️ PB Tamu Luar</option>
+              </select>
             </div>
-          ))}
+            <button
+              type="button"
+              onClick={() => openClubForm()}
+              className="rounded-xl bg-[#0f2557] hover:bg-blue-900 text-white px-4 py-2 text-xs font-bold shadow-sm"
+            >
+              + Tambah PB Baru
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {filteredClubs.map((c) => {
+              const athCount = athleteCountByClub.get(c.id) ?? 0
+              return (
+                <div
+                  key={c.id}
+                  className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-bold truncate">{c.name}</p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            c.club_scope === 'external_guest'
+                              ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
+                              : c.club_scope === 'pohuwato_non_member'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                : 'bg-blue-100 text-[#0f2557] dark:bg-blue-500/20 dark:text-blue-300'
+                          }`}
+                        >
+                          {c.club_scope === 'external_guest'
+                            ? `✈️ Tamu (${c.origin_region || 'Luar'})`
+                            : c.club_scope === 'pohuwato_non_member'
+                              ? '🏸 Lokal Non-Anggota'
+                              : '🏛️ Anggota Pohuwato'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                        {c.district ? `Kec. ${c.district}` : c.origin_region || 'Kab. Pohuwato'} •
+                        Status: <strong className="uppercase">{c.status}</strong>
+                      </p>
+                      <Link
+                        href={`/portal/master-atlet?club=${c.id}`}
+                        className="inline-block mt-1.5 text-[11px] font-bold text-[#0f2557] dark:text-blue-400 hover:underline"
+                      >
+                        🏸 {athCount} Atlet Terdaftar →
+                      </Link>
+                    </div>
+                    <select
+                      value={c.club_scope}
+                      disabled={busy}
+                      onChange={(e) =>
+                        void handleToggleClubScope(
+                          c.id,
+                          e.target.value as
+                            | 'pohuwato_member'
+                            | 'pohuwato_non_member'
+                            | 'external_guest'
+                        )
+                      }
+                      className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] font-bold shrink-0"
+                      title="Ubah klasifikasi PB"
+                    >
+                      <option value="pohuwato_member">🏛️ Anggota PBSI</option>
+                      <option value="pohuwato_non_member">🏸 Lokal Non-Anggota</option>
+                      <option value="external_guest">✈️ PB Tamu Luar</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                      {c.status !== 'active' ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleUpdateClubStatus(c.id, 'active')}
+                          className="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-[11px] font-bold"
+                        >
+                          ✓ Aktifkan / Sahkan
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleUpdateClubStatus(c.id, 'inactive')}
+                          className="rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3 py-1.5 text-[11px] font-bold"
+                        >
+                          Nonaktifkan
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openClubForm(c)}
+                        className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-bold"
+                      >
+                        ✏️ Edit
+                      </button>
+                      {clubs.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMergeSourceClub(c)
+                            const other = clubs.find((x) => x.id !== c.id)
+                            setMergeTargetClubId(other?.id ?? '')
+                          }}
+                          className="rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 text-[11px] font-bold"
+                        >
+                          🔗 Gabung
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteClub(c)}
+                        className="rounded-lg bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-2.5 py-1.5 text-[11px] font-bold"
+                      >
+                        🗑️ Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah / Edit PB */}
+      {showClubModal && (
+        <div
+          onClick={() => setShowClubModal(false)}
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-2xl w-full p-6 max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold">
+                {editingClubId ? 'Edit Data PB & Pengurus' : 'Tambah PB Baru'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowClubModal(false)}
+                className="rounded-lg bg-slate-200 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveClubModal} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Nama Resmi PB *</label>
+                  <input
+                    type="text"
+                    required
+                    value={clubName}
+                    onChange={(e) => setClubName(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Status</label>
+                  <select
+                    value={clubStatus}
+                    onChange={(e) =>
+                      setClubStatus(e.target.value as 'active' | 'pending' | 'inactive')
+                    }
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+                  >
+                    <option value="active">Aktif / Sah</option>
+                    <option value="pending">Menunggu</option>
+                    <option value="inactive">Nonaktif</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Klasifikasi PB</label>
+                  <select
+                    value={clubScope}
+                    onChange={(e) =>
+                      setClubScope(
+                        e.target.value as
+                          | 'pohuwato_member'
+                          | 'pohuwato_non_member'
+                          | 'external_guest'
+                      )
+                    }
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="pohuwato_member">🏛️ Anggota Resmi PBSI Pohuwato</option>
+                    <option value="pohuwato_non_member">🏸 Lokal Pohuwato (Non-Anggota)</option>
+                    <option value="external_guest">✈️ PB Tamu / Luar Daerah</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Asal Daerah</label>
+                  <input
+                    type="text"
+                    value={clubOrigin}
+                    onChange={(e) => setClubOrigin(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">ID PBSI PB</label>
+                  <input
+                    type="text"
+                    value={clubPbsiId}
+                    onChange={(e) => setClubPbsiId(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Tautkan Akun Admin PB</label>
+                  <select
+                    value={clubAdminUserId}
+                    onChange={(e) => setClubAdminUserId(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                  >
+                    <option value="">-- Belum Ditautkan --</option>
+                    {pbAdmins.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.full_name} {a.club_name ? `(${a.club_name})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={clubChair}
+                  onChange={(e) => setClubChair(e.target.value)}
+                  placeholder="Nama Ketua PB"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubSec}
+                  onChange={(e) => setClubSec(e.target.value)}
+                  placeholder="Nama Sekretaris"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubTreas}
+                  onChange={(e) => setClubTreas(e.target.value)}
+                  placeholder="Nama Bendahara"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubCoach}
+                  onChange={(e) => setClubCoach(e.target.value)}
+                  placeholder="Nama Pelatih Kepala"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubOfficial}
+                  onChange={(e) => setClubOfficial(e.target.value)}
+                  placeholder="Nama Official"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubPhone}
+                  onChange={(e) => setClubPhone(e.target.value)}
+                  placeholder="No. WhatsApp PB"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubDistrict}
+                  onChange={(e) => setClubDistrict(e.target.value)}
+                  placeholder="Kecamatan"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubSk}
+                  onChange={(e) => setClubSk(e.target.value)}
+                  placeholder="Nomor SK PB"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="email"
+                  value={clubEmail}
+                  onChange={(e) => setClubEmail(e.target.value)}
+                  placeholder="Email PB"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={clubAddress}
+                  onChange={(e) => setClubAddress(e.target.value)}
+                  placeholder="Alamat / GOR Latihan"
+                  className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <label className="cursor-pointer rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-bold">
+                  {uploading ? 'Mengompres...' : clubLogo ? '✓ Logo siap (Ganti)' : '📷 Upload Logo PB'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) void uploadSquare(f, 'clubs', setClubLogo)
+                      e.target.value = ''
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowClubModal(false)}
+                    className="rounded-xl bg-slate-200 dark:bg-slate-800 px-4 py-2 text-xs font-bold"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || uploading}
+                    className="rounded-xl bg-[#0f2557] text-white px-5 py-2 text-xs font-bold disabled:opacity-50"
+                  >
+                    {busy ? 'Menyimpan...' : 'Simpan PB'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Gabungkan PB Duplikat */}
+      {mergeSourceClub && (
+        <div
+          onClick={() => setMergeSourceClub(null)}
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          >
+            <h2 className="text-base font-extrabold">🔗 Gabungkan PB Duplikat</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Seluruh atlet dari <strong>{mergeSourceClub.name}</strong> akan dipindahkan ke PB
+              tujuan, lalu <strong>{mergeSourceClub.name}</strong> akan dihapus.
+            </p>
+            <form onSubmit={handleMergeClubs} className="space-y-3">
+              <select
+                required
+                value={mergeTargetClubId}
+                onChange={(e) => setMergeTargetClubId(e.target.value)}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm"
+              >
+                {clubs
+                  .filter((c) => c.id !== mergeSourceClub.id)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMergeSourceClub(null)}
+                  className="rounded-xl bg-slate-200 dark:bg-slate-800 px-4 py-2 text-xs font-bold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || !mergeTargetClubId}
+                  className="rounded-xl bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 text-xs font-bold"
+                >
+                  {busy ? 'Menggabungkan...' : 'Ya, Gabungkan'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

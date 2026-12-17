@@ -291,6 +291,19 @@ export default async function PortalHomePage() {
                 Lihat &amp; kelola seluruh PB anggota, struktur pengurus PB, serta daftar atletnya.
               </p>
             </Link>
+            <Link
+              href="/portal/master-atlet"
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 hover:border-[#0f2557] dark:hover:border-blue-500 transition space-y-2"
+            >
+              <span className="text-2xl">🏸</span>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Manajemen Master Atlet
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Tambah, edit biodata &amp; 5 berkas, pindah PB massal, dan hapus atlet secara
+                langsung dari Portal Pengkab.
+              </p>
+            </Link>
           </>
         )}
 

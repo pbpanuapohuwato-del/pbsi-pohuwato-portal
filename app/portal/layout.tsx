@@ -73,6 +73,12 @@ export default async function PortalLayout({ children }: { children: React.React
       icon: '🏢',
     })
     items.push({
+      href: '/portal/master-atlet',
+      label: 'Manajemen Atlet',
+      shortLabel: 'Data Atlet',
+      icon: '🏸',
+    })
+    items.push({
       href: '/portal/mutasi',
       label: 'Validasi Mutasi PB',
       shortLabel: 'Mutasi PB',
