@@ -36,8 +36,16 @@ export default async function PortalHomePage() {
                 `and(target_club_id.eq.${session.profile.club_id},status.eq.pending_target_club),and(origin_club_id.eq.${session.profile.club_id},status.eq.pending_origin_club)`
               )
           : Promise.resolve({ count: 0 }),
-      supabase.from('clubs').select('id', { count: 'exact', head: true }).eq('status', 'active'),
-      supabase.from('public_club_athletes').select('id', { count: 'exact', head: true }),
+      supabase
+        .from('clubs')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'active')
+        .eq('club_scope', 'pohuwato_member'),
+      supabase
+        .from('public_club_athletes')
+        .select('id', { count: 'exact', head: true })
+        .eq('club_scope', 'pohuwato_member')
+        .eq('club_status', 'active'),
     ])
 
   const myAthlete = myAthleteRes.data
@@ -88,6 +96,37 @@ export default async function PortalHomePage() {
           >
             Sinkronkan Sekarang →
           </Link>
+        </div>
+      )}
+
+      {/* Info khusus PB Lokal Non-Anggota */}
+      {session.role === 'club_admin' && session.profile.club_scope === 'pohuwato_non_member' && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/40 p-5 text-sm text-amber-900 dark:text-amber-200 space-y-1">
+          <p className="font-extrabold">
+            🏸 Akun PB Lokal Pohuwato (Non-Anggota / Komunitas)
+          </p>
+          <p className="text-xs leading-relaxed">
+            PB Anda berdomisili di Kabupaten Pohuwato namun belum/tidak tergabung sebagai anggota
+            resmi Pengkab PBSI Pohuwato. Anda tetap dapat mengikuti turnamen kategori{' '}
+            <strong>Open</strong> maupun <strong>Lokal Domisili</strong> di aplikasi{' '}
+            <strong>Badminton Planner</strong>. Jika suatu saat ingin menjadi anggota resmi PBSI
+            Pohuwato, silakan hubungi Admin Pengkab untuk pengesahan keanggotaan.
+          </p>
+        </div>
+      )}
+
+      {/* Info khusus PB Tamu Luar Daerah */}
+      {session.role === 'club_admin' && session.profile.club_scope === 'external_guest' && (
+        <div className="rounded-2xl bg-sky-50 dark:bg-sky-500/10 border border-sky-300 dark:border-sky-500/40 p-5 text-sm text-sky-900 dark:text-sky-200 space-y-1">
+          <p className="font-extrabold">
+            ✈️ Akun PB Tamu / Luar Daerah ({session.profile.origin_region || 'Luar Pohuwato'})
+          </p>
+          <p className="text-xs leading-relaxed">
+            Akun Anda terdaftar sebagai <strong>PB Tamu</strong> untuk mengikuti turnamen kategori{' '}
+            <strong>Open</strong> di Kabupaten Pohuwato (tidak terdaftar sebagai anggota Pengkab
+            PBSI Pohuwato). Silakan gunakan menu <strong>Aplikasi Turnamen (Badminton Planner)</strong>{' '}
+            untuk mendaftarkan atlet Anda.
+          </p>
         </div>
       )}
 

@@ -82,7 +82,13 @@ export default async function PublicClubDetailPage({
             )}
             <div className="space-y-1.5">
               <span className="inline-block rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 px-3 py-0.5 text-[11px] font-bold">
-                PB Anggota Resmi Pengkab PBSI Pohuwato
+                {club.club_scope === 'external_guest'
+                  ? `✈️ PB Tamu / Luar Daerah (${club.origin_region || 'Luar Pohuwato'})`
+                  : club.club_scope === 'pohuwato_non_member'
+                    ? '🏸 PB Lokal Pohuwato (Non-Anggota / Komunitas)'
+                    : club.status === 'active'
+                      ? '🏛️ PB Anggota Resmi Pengkab PBSI Pohuwato'
+                      : '⏳ Calon PB Anggota PBSI Pohuwato (Menunggu Pengesahan)'}
               </span>
               <h1 className="text-2xl sm:text-3xl font-extrabold">{club.name}</h1>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-blue-100">

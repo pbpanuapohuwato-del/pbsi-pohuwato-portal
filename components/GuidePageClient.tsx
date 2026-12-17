@@ -224,9 +224,10 @@ function buildPlannerGuides(tournamentAppUrl: string): RoleGuide[] {
       ctaExternal: true,
       steps: [
         {
-          title: 'Login Menggunakan Akun PB yang Sama',
+          title: 'Login / Daftar Akun PB (3 Klasifikasi Resmi PB)',
           detail:
-            'Gunakan email dan password akun PB Anda (sama dengan akun Portal Pengkab PBSI). Pastikan akun PB sudah diverifikasi admin.',
+            'Saat mendaftar Akun PB di Badminton Planner, tersedia 3 pilihan tegas: (1) PB Anggota Resmi PBSI Pohuwato (wajib disahkan oleh Admin Pengkab), (2) PB Lokal Pohuwato Non-Anggota / Komunitas (domisili Pohuwato, belum/tidak tergabung ke PBSI — bisa ikut kategori Open & Lokal Domisili), dan (3) PB Tamu / Luar Daerah (khusus kategori Open).',
+          tip: 'Tidak ada PB yang otomatis menjadi Anggota Resmi Pengkab PBSI Pohuwato hanya karena mendaftar turnamen — pengesahan anggota resmi hanya oleh Pengkab PBSI Pohuwato.',
         },
         {
           title: 'Lengkapi Data Atlet di Menu Atlet Klub Saya',
@@ -299,9 +300,9 @@ function buildPlannerGuides(tournamentAppUrl: string): RoleGuide[] {
             'Di menu Kelola Turnamen, lengkapi seluruh 5 tab informasi (termasuk Google Maps, unggah Poster & QRIS pembayaran), lalu ubah status ke "Pendaftaran Dibuka" saat siap menerima pendaftar.',
         },
         {
-          title: 'Atur Kategori & Format Pertandingan',
+          title: 'Atur Kategori, Format & Cakupan Peserta (Open / Lokal / Anggota PBSI)',
           detail:
-            'Di menu Kelola Kategori, tambahkan nomor Tunggal, Ganda, atau Beregu dengan pilihan format Sistem Gugur, Fase Grup + Gugur, atau Setengah Kompetisi.',
+            'Di menu Kelola Kategori, tambahkan nomor Tunggal, Ganda, atau Beregu, pilih format (Sistem Gugur / Fase Grup), serta tentukan cakupan peserta: Terbuka (Open — semua PB), Lokal Domisili Pohuwato (PB Anggota PBSI + PB Lokal Non-Anggota), atau Khusus Anggota Resmi PBSI Pohuwato.',
         },
         {
           title: 'Verifikasi Akun PB & Peserta (atau Input Langsung)',
@@ -366,6 +367,10 @@ function buildPlannerGuides(tournamentAppUrl: string): RoleGuide[] {
 }
 
 const FAQS = [
+  {
+    q: 'Bagaimana dengan PB Lokal Pohuwato Non-Anggota atau PB Luar Daerah yang ikut turnamen?',
+    a: 'Keduanya tetap bisa membuat Akun PB di Badminton Planner sesuai status masing-masing ("PB Lokal Pohuwato Non-Anggota" atau "PB Tamu / Luar Daerah"). Mereka TIDAK otomatis menjadi Anggota Resmi Pengkab PBSI Pohuwato dan tidak tampil di Direktori PB Resmi Pengkab. PB Lokal Non-Anggota dapat mengikuti kategori Open & Lokal Domisili, sedangkan PB Tamu Luar Daerah khusus kategori Open.',
+  },
   {
     q: 'Apakah saya harus membuat 2 akun berbeda untuk Portal PBSI dan Badminton Planner?',
     a: 'Tidak perlu! Kedua aplikasi memakai 1 database dan 1 akun login yang sama. Akun yang dibuat di Portal Pengkab PBSI otomatis bisa langsung dipakai masuk ke Badminton Planner, begitu juga sebaliknya.',

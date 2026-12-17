@@ -36,8 +36,13 @@ export default async function HomePage() {
       .from('clubs')
       .select('*')
       .eq('status', 'active')
+      .eq('club_scope', 'pohuwato_member')
       .order('name', { ascending: true }),
-    supabase.from('public_club_athletes').select('id, club_id, club_name, gender'),
+    supabase
+      .from('public_club_athletes')
+      .select('id, club_id, club_name, gender')
+      .eq('club_scope', 'pohuwato_member')
+      .eq('club_status', 'active'),
     supabase
       .from('tournaments')
       .select('id, title, start_date, end_date, location, status')

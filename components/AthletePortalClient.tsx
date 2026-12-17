@@ -34,7 +34,12 @@ async function fetchAthletePortalData(
 ) {
   const [athleteRes, clubsRes, requestsRes] = await Promise.all([
     supabase.from('athletes').select('*').eq('user_id', userId).maybeSingle(),
-    supabase.from('clubs').select('*').eq('status', 'active').order('name', { ascending: true }),
+    supabase
+      .from('clubs')
+      .select('*')
+      .eq('status', 'active')
+      .eq('club_scope', 'pohuwato_member')
+      .order('name', { ascending: true }),
     supabase
       .from('athlete_membership_requests')
       .select('*')

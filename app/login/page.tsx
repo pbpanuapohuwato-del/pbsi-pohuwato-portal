@@ -183,6 +183,8 @@ function LoginInner() {
         emailRedirectTo: `${window.location.origin}/portal/pb`,
         data: {
           account_type: 'club_admin',
+          club_scope: 'pohuwato_member',
+          origin_region: 'Kab. Pohuwato',
           full_name: fullName.trim(),
           phone: phone.trim(),
           club_name: clubName.trim(),
@@ -453,9 +455,10 @@ function LoginInner() {
 
           {tab === 'register_pb' && (
             <form onSubmit={handleRegisterPb} className="space-y-3">
-              <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 p-3 text-[11px] text-amber-900 dark:text-amber-200">
-                Pendaftaran akun Persatuan Bulutangkis (PB) akan diverifikasi oleh Admin Pengkab
-                PBSI Pohuwato sebelum aktif penuh.
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 p-3 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                Khusus pendaftaran <strong>PB Anggota Pengkab PBSI Pohuwato</strong> (domisili
+                Kab. Pohuwato). Untuk <strong>PB Tamu / Luar Daerah</strong> peserta Turnamen Open,
+                silakan mendaftar melalui aplikasi <strong>Badminton Planner</strong>.
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">

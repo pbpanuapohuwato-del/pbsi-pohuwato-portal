@@ -53,7 +53,12 @@ async function fetchTransfersBundle(
       .from('athlete_transfer_requests')
       .select('*')
       .order('created_at', { ascending: false }),
-    supabase.from('clubs').select('*').eq('status', 'active').order('name', { ascending: true }),
+    supabase
+      .from('clubs')
+      .select('*')
+      .eq('status', 'active')
+      .eq('club_scope', 'pohuwato_member')
+      .order('name', { ascending: true }),
     supabase.from('athletes').select('id, full_name, pbsi_id, nik, club_id, club_name, photo_url'),
     supabase.from('athletes').select('*').eq('user_id', userId).maybeSingle(),
     supabase.from('clubs').select('id').eq('admin_user_id', userId),

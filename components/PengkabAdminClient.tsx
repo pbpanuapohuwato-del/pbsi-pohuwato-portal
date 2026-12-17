@@ -343,6 +343,34 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
     refresh()
   }
 
+  const handleToggleClubScope = async (
+    clubId: string,
+    nextScope: 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+  ) => {
+    setBusy(true)
+    const { error } = await supabase
+      .from('clubs')
+      .update({
+        club_scope: nextScope,
+        origin_region: nextScope === 'external_guest' ? 'Luar Pohuwato' : 'Kab. Pohuwato',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', clubId)
+    setBusy(false)
+    if (error) {
+      setErrorMsg(error.message)
+      return
+    }
+    setSuccessMsg(
+      nextScope === 'pohuwato_member'
+        ? 'PB disahkan sebagai Anggota Resmi Pengkab PBSI Pohuwato.'
+        : nextScope === 'pohuwato_non_member'
+          ? 'PB ditandai sebagai PB Lokal Pohuwato (Non-Anggota / Komunitas).'
+          : 'PB ditandai sebagai PB Tamu / Luar Daerah.'
+    )
+    refresh()
+  }
+
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto p-6 text-sm text-slate-500">
@@ -1042,13 +1070,46 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
               className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <p className="text-sm font-bold truncate">{c.name}</p>
-                <p className="text-xs text-slate-500 truncate">
-                  {c.district ? `Kec. ${c.district}` : 'Kab. Pohuwato'} • Status:{' '}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-sm font-bold truncate">{c.name}</p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      c.club_scope === 'external_guest'
+                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-300'
+                        : c.club_scope === 'pohuwato_non_member'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                          : 'bg-blue-100 text-[#0f2557] dark:bg-blue-500/20 dark:text-blue-300'
+                    }`}
+                  >
+                    {c.club_scope === 'external_guest'
+                      ? `✈️ Tamu (${c.origin_region || 'Luar'})`
+                      : c.club_scope === 'pohuwato_non_member'
+                        ? '🏸 Lokal Non-Anggota'
+                        : '🏛️ Anggota Pohuwato'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 truncate mt-0.5">
+                  {c.district ? `Kec. ${c.district}` : c.origin_region || 'Kab. Pohuwato'} • Status:{' '}
                   <strong className="uppercase">{c.status}</strong>
                 </p>
               </div>
-              <div className="flex gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <select
+                  value={c.club_scope}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void handleToggleClubScope(
+                      c.id,
+                      e.target.value as 'pohuwato_member' | 'pohuwato_non_member' | 'external_guest'
+                    )
+                  }
+                  className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-[11px] font-bold"
+                  title="Ubah klasifikasi PB"
+                >
+                  <option value="pohuwato_member">🏛️ Anggota PBSI</option>
+                  <option value="pohuwato_non_member">🏸 Lokal Non-Anggota</option>
+                  <option value="external_guest">✈️ PB Tamu Luar</option>
+                </select>
                 {c.status !== 'active' ? (
                   <button
                     type="button"
