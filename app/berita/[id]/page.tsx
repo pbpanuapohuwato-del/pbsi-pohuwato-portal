@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import ThemeToggle from '@/components/ThemeToggle'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
 import NewsArticleTracker from '@/components/NewsArticleTracker'
+import RichNewsContent, { stripRichNewsFormatting } from '@/components/RichNewsContent'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,7 @@ export async function generateMetadata({
     return { title: 'Berita Tidak Ditemukan — Pengkab PBSI Pohuwato' }
   }
 
-  const description = data.summary || data.content.slice(0, 160)
+  const description = data.summary || stripRichNewsFormatting(data.content).slice(0, 160)
 
   return {
     title: `${data.title} — Pengkab PBSI Pohuwato`,
@@ -169,9 +170,7 @@ export default async function NewsDetailPage({
               />
             </div>
 
-            <div className="text-sm sm:text-base text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
-              {article.content}
-            </div>
+            <RichNewsContent content={article.content} />
 
             <NewsArticleTracker articleId={article.id} />
 

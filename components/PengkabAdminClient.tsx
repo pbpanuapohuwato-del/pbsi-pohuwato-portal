@@ -9,6 +9,8 @@ import { resizeAndCropSquareImage, resizePreserveAspectImage } from '@/utils/ima
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
 import NewsAnalyticsDashboard from '@/components/NewsAnalyticsDashboard'
+import RichNewsEditor from '@/components/RichNewsEditor'
+import { stripRichNewsFormatting } from '@/components/RichNewsContent'
 
 type AdminTab = 'settings' | 'officials' | 'announcements' | 'analytics' | 'memberships' | 'clubs'
 
@@ -1015,7 +1017,7 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <form
             onSubmit={handleSaveAnnouncement}
-            className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm h-fit"
+            className="lg:col-span-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm h-fit"
           >
             <h2 className="text-base font-extrabold">
               {editAnnId ? 'Edit Pengumuman' : 'Buat Berita / Pengumuman Resmi'}
@@ -1049,13 +1051,10 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
               placeholder="Ringkasan singkat (opsional)"
               className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
             />
-            <textarea
-              rows={5}
-              required
+            <RichNewsEditor
               value={annContent}
-              onChange={(e) => setAnnContent(e.target.value)}
-              placeholder="Isi pengumuman / berita lengkap *"
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs"
+              onChange={setAnnContent}
+              placeholder="Tulis isi pengumuman / berita lengkap * (gunakan tombol B, I, H2, 1.2.3 di atas)"
             />
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <label className="inline-flex items-center gap-1.5">
@@ -1111,7 +1110,7 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
             </div>
           </form>
 
-          <div className="lg:col-span-7 space-y-2.5">
+          <div className="lg:col-span-6 space-y-2.5">
             {announcements.length === 0 ? (
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500">
                 Belum ada pengumuman atau berita.
@@ -1130,7 +1129,7 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
                     </div>
                     <h3 className="text-sm font-bold mt-0.5">{a.title}</h3>
                     <p className="text-xs text-slate-500 line-clamp-2 mt-1">
-                      {a.summary || a.content}
+                      {a.summary || stripRichNewsFormatting(a.content)}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                       <span>👁️ {a.views_count} dibuka</span>

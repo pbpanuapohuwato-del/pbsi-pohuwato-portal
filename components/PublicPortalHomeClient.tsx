@@ -5,6 +5,7 @@ import Link from 'next/link'
 import type { Tables } from '@/utils/database.types'
 import ThemeToggle from '@/components/ThemeToggle'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
+import RichNewsContent, { stripRichNewsFormatting } from '@/components/RichNewsContent'
 import { trackNewsEvent } from '@/utils/newsAnalytics'
 
 type Props = {
@@ -654,7 +655,7 @@ export default function PublicPortalHomeClient({
                       {item.title}
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-2 line-clamp-3 flex-1">
-                      {item.summary || item.content}
+                      {item.summary || stripRichNewsFormatting(item.content)}
                     </p>
                     <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-2">
@@ -870,9 +871,7 @@ export default function PublicPortalHomeClient({
                   ✕
                 </button>
               </div>
-              <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                {selectedAnnouncement.content}
-              </div>
+              <RichNewsContent content={selectedAnnouncement.content} compact />
               <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
