@@ -179,6 +179,9 @@ export default function PublicPortalHomeClient({
             <Link href="/peringkat" className="hover:text-[#0f2557] dark:hover:text-white transition">
               Peringkat
             </Link>
+            <Link href="/panduan" className="hover:text-[#0f2557] dark:hover:text-white transition">
+              Panduan
+            </Link>
             <a href="#turnamen" className="hover:text-[#0f2557] dark:hover:text-white transition">
               Turnamen
             </a>
@@ -229,6 +232,13 @@ export default function PublicPortalHomeClient({
               className="py-1.5 text-[#0f2557] dark:text-blue-400 font-bold"
             >
               🏅 Peringkat Atlet &amp; PB Pohuwato
+            </Link>
+            <Link
+              href="/panduan"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-1.5 text-[#0f2557] dark:text-blue-400 font-bold"
+            >
+              📖 Pusat Panduan Penggunaan
             </Link>
           </div>
         )}
@@ -748,6 +758,11 @@ export default function PublicPortalHomeClient({
               <li>
                 <Link href="/login?tab=register_pb" className="hover:text-white">
                   Pendaftaran PB Baru
+                </Link>
+              </li>
+              <li>
+                <Link href="/panduan" className="hover:text-white">
+                  📖 Pusat Panduan Penggunaan
                 </Link>
               </li>
               <li>

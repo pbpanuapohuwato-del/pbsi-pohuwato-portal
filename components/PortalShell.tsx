@@ -216,6 +216,13 @@ export default function PortalShell({
               <span>🏅</span>
               <span>Peringkat Atlet &amp; PB</span>
             </Link>
+            <Link
+              href="/panduan"
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-blue-200 hover:bg-white/10 hover:text-white transition"
+            >
+              <span>📖</span>
+              <span>Pusat Panduan</span>
+            </Link>
             <a
               href={tournamentAppUrl}
               target="_blank"
@@ -359,13 +366,20 @@ export default function PortalShell({
               })}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
               <Link
                 href="/"
                 onClick={() => setMoreOpen(false)}
                 className="rounded-xl bg-slate-100 dark:bg-slate-800 py-2.5 text-center text-xs font-semibold"
               >
-                🌐 Website Publik
+                🌐 Publik
+              </Link>
+              <Link
+                href="/panduan"
+                onClick={() => setMoreOpen(false)}
+                className="rounded-xl bg-blue-100 dark:bg-blue-500/20 text-[#0f2557] dark:text-blue-300 py-2.5 text-center text-xs font-semibold"
+              >
+                📖 Panduan
               </Link>
               <a
                 href={tournamentAppUrl}
