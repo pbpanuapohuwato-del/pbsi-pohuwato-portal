@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { Tables } from '@/utils/database.types'
 import ThemeToggle from '@/components/ThemeToggle'
+import ShareNewsButtons from '@/components/ShareNewsButtons'
 
 type Props = {
   isLoggedIn: boolean
@@ -175,6 +176,9 @@ export default function PublicPortalHomeClient({
             <a href="#berita" className="hover:text-[#0f2557] dark:hover:text-white transition">
               Pengumuman
             </a>
+            <Link href="/peringkat" className="hover:text-[#0f2557] dark:hover:text-white transition">
+              Peringkat
+            </Link>
             <a href="#turnamen" className="hover:text-[#0f2557] dark:hover:text-white transition">
               Turnamen
             </a>
@@ -219,6 +223,13 @@ export default function PublicPortalHomeClient({
                 {item.label}
               </a>
             ))}
+            <Link
+              href="/peringkat"
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-1.5 text-[#0f2557] dark:text-blue-400 font-bold"
+            >
+              🏅 Peringkat Atlet &amp; PB Pohuwato
+            </Link>
           </div>
         )}
       </header>
@@ -249,6 +260,12 @@ export default function PublicPortalHomeClient({
               >
                 Lihat PB se-Pohuwato
               </a>
+              <Link
+                href="/peringkat"
+                className="rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white px-5 py-3 text-sm font-semibold transition"
+              >
+                🏅 Peringkat Atlet
+              </Link>
               <a
                 href={tournamentAppUrl}
                 target="_blank"
@@ -618,11 +635,15 @@ export default function PublicPortalHomeClient({
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-2 line-clamp-3 flex-1">
                       {item.summary || item.content}
                     </p>
-                    <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>{formatDateId(item.published_at)}</span>
-                      <span className="font-semibold text-[#0f2557] dark:text-blue-400">
-                        Baca selengkapnya →
-                      </span>
+                      <Link
+                        href={`/berita/${item.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="font-semibold text-[#0f2557] dark:text-blue-400 hover:underline"
+                      >
+                        Baca &amp; Bagikan →
+                      </Link>
                     </div>
                   </div>
                 </article>
@@ -820,6 +841,25 @@ export default function PublicPortalHomeClient({
               </div>
               <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
                 {selectedAnnouncement.content}
+              </div>
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    Bagikan Berita / Pengumuman:
+                  </p>
+                  <Link
+                    href={`/berita/${selectedAnnouncement.id}`}
+                    className="text-xs font-bold text-[#0f2557] dark:text-blue-400 hover:underline"
+                  >
+                    Buka Halaman Penuh ↗
+                  </Link>
+                </div>
+                <ShareNewsButtons
+                  articleId={selectedAnnouncement.id}
+                  title={selectedAnnouncement.title}
+                  summary={selectedAnnouncement.summary}
+                  compact
+                />
               </div>
             </div>
           </div>

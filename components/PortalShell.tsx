@@ -169,6 +169,13 @@ export default function PortalShell({
               <span>🌐</span>
               <span>Website Publik</span>
             </Link>
+            <Link
+              href="/peringkat"
+              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-blue-200 hover:bg-white/10 hover:text-white transition"
+            >
+              <span>🏅</span>
+              <span>Peringkat Atlet &amp; PB</span>
+            </Link>
             <a
               href={tournamentAppUrl}
               target="_blank"

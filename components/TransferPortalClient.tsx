@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { AppRole, Tables } from '@/utils/database.types'
 import { prepareDocumentUpload } from '@/utils/imageUpload'
+import { downloadTransferDecisionPdf } from '@/utils/portalPdf'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 
 type TransferStatus =
@@ -65,10 +66,20 @@ export default function TransferPortalClient({
   userId,
   role,
   userClubId,
+  orgMeta,
 }: {
   userId: string
   role: AppRole
   userClubId: string | null
+  orgMeta: {
+    orgName: string
+    orgAddress: string | null
+    orgEmail: string | null
+    orgWhatsapp: string | null
+    orgLogoUrl: string | null
+    chairpersonName: string
+    secretaryName: string
+  }
 }) {
   const [transfers, setTransfers] = useState<Tables<'athlete_transfer_requests'>[]>([])
   const [clubs, setClubs] = useState<Tables<'clubs'>[]>([])
@@ -98,6 +109,7 @@ export default function TransferPortalClient({
 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [downloadingSkId, setDownloadingSkId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null)
@@ -629,6 +641,49 @@ export default function TransferPortalClient({
                         ✕ Tolak
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* Tombol Unduh SK Mutasi PDF (untuk mutasi yang sudah disahkan Pengkab) */}
+                {t.status === 'approved' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3.5">
+                    <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                      ✅ Mutasi resmi disahkan Pengkab PBSI Pohuwato. SK Mutasi siap diunduh.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={downloadingSkId === t.id}
+                      onClick={() => {
+                        setDownloadingSkId(t.id)
+                        void downloadTransferDecisionPdf({
+                          transferId: t.id,
+                          athleteId: t.athlete_id,
+                          athleteName: athlete?.full_name || 'Atlet',
+                          athletePbsiId: athlete?.pbsi_id ?? null,
+                          originClubName: origin?.name || 'PB Asal',
+                          targetClubName: target?.name || 'PB Tujuan',
+                          reason: t.reason,
+                          createdAt: t.created_at,
+                          targetReviewedAt: t.target_club_reviewed_at,
+                          targetNote: t.target_club_note,
+                          originReviewedAt: t.origin_club_reviewed_at,
+                          originNote: t.origin_club_note,
+                          pengkabReviewedAt: t.pengkab_reviewed_at,
+                          pengkabNote: t.pengkab_note,
+                          orgName: orgMeta.orgName,
+                          orgAddress: orgMeta.orgAddress,
+                          orgEmail: orgMeta.orgEmail,
+                          orgWhatsapp: orgMeta.orgWhatsapp,
+                          orgLogoUrl: orgMeta.orgLogoUrl,
+                          chairpersonName: orgMeta.chairpersonName,
+                          secretaryName: orgMeta.secretaryName,
+                          verifyUrl: `${window.location.origin}/verifikasi/atlet/${t.athlete_id}`,
+                        }).finally(() => setDownloadingSkId(null))
+                      }}
+                      className="rounded-lg bg-[#0f2557] hover:bg-blue-900 text-white px-4 py-2 text-xs font-bold transition disabled:opacity-50"
+                    >
+                      {downloadingSkId === t.id ? 'Menyiapkan PDF...' : '📜 Unduh SK Mutasi (PDF)'}
+                    </button>
                   </div>
                 )}
 

@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { Tables } from '@/utils/database.types'
 import { resizeAndCropSquareImage, resizePreserveAspectImage } from '@/utils/imageUpload'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
+import ShareNewsButtons from '@/components/ShareNewsButtons'
 
 type AdminTab = 'settings' | 'officials' | 'announcements' | 'memberships' | 'clubs'
 
@@ -882,6 +884,28 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
                     <p className="text-xs text-slate-500 line-clamp-2 mt-1">
                       {a.summary || a.content}
                     </p>
+                    {a.is_published && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold uppercase text-slate-400">
+                            Bagikan ke Medsos:
+                          </span>
+                          <Link
+                            href={`/berita/${a.id}`}
+                            target="_blank"
+                            className="text-[11px] font-bold text-[#0f2557] dark:text-blue-400 hover:underline"
+                          >
+                            Buka Link Berita ↗
+                          </Link>
+                        </div>
+                        <ShareNewsButtons
+                          articleId={a.id}
+                          title={a.title}
+                          summary={a.summary}
+                          compact
+                        />
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-2 shrink-0">
                     <button

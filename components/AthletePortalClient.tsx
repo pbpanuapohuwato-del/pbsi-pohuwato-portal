@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import type { Gender, Tables } from '@/utils/database.types'
 import { prepareDocumentUpload, resizeAndCropSquareImage } from '@/utils/imageUpload'
+import AthleteKtaCard from '@/components/AthleteKtaCard'
 
 type LookupResult = {
   found: boolean
@@ -65,9 +66,13 @@ const MEM_STATUS_META: Record<string, { label: string; style: string }> = {
 export default function AthletePortalClient({
   userId,
   defaultFullName,
+  orgName,
+  orgLogoUrl,
 }: {
   userId: string
   defaultFullName: string
+  orgName: string
+  orgLogoUrl: string | null
 }) {
   const [athlete, setAthlete] = useState<Tables<'athletes'> | null>(null)
   const [clubs, setClubs] = useState<Tables<'clubs'>[]>([])
@@ -786,6 +791,8 @@ export default function AthletePortalClient({
               🔄 Ajukan Mutasi PB
             </Link>
           </div>
+
+          <AthleteKtaCard athlete={athlete} orgName={orgName} orgLogoUrl={orgLogoUrl} />
 
           <form
             onSubmit={handleSaveOwnAthlete}
