@@ -8,8 +8,9 @@ import type { Tables } from '@/utils/database.types'
 import { resizeAndCropSquareImage, resizePreserveAspectImage } from '@/utils/imageUpload'
 import ConfirmModal, { type ConfirmDialogState } from '@/components/ConfirmModal'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
+import NewsAnalyticsDashboard from '@/components/NewsAnalyticsDashboard'
 
-type AdminTab = 'settings' | 'officials' | 'announcements' | 'memberships' | 'clubs'
+type AdminTab = 'settings' | 'officials' | 'announcements' | 'analytics' | 'memberships' | 'clubs'
 
 async function fetchPengkabBundle(supabase: ReturnType<typeof createClient>) {
   const [settingsRes, officialsRes, annRes, memRes, clubsRes, athletesLiteRes, pbAdminsRes] =
@@ -627,6 +628,7 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
             { id: 'settings', label: '🏛️ Profil & Visi Misi' },
             { id: 'officials', label: `👥 Pengurus Pengkab (${officials.length})` },
             { id: 'announcements', label: `📰 Pengumuman (${announcements.length})` },
+            { id: 'analytics', label: '📊 Statistik Berita' },
             { id: 'memberships', label: `🪪 Validasi Atlet Baru (${pendingPengkabMemCount})` },
             { id: 'clubs', label: `🏢 Kelola PB (${clubs.length} • ${pendingClubsCount} baru)` },
           ] as const
@@ -1130,6 +1132,13 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
                     <p className="text-xs text-slate-500 line-clamp-2 mt-1">
                       {a.summary || a.content}
                     </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <span>👁️ {a.views_count} dibuka</span>
+                      <span>•</span>
+                      <span>📖 {a.reads_count} dibaca</span>
+                      <span>•</span>
+                      <span>📤 {a.shares_count} dibagikan</span>
+                    </div>
                     {a.is_published && (
                       <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
                         <div className="flex items-center gap-2">
@@ -1197,6 +1206,9 @@ export default function PengkabAdminClient({ userId }: { userId: string }) {
           </div>
         </div>
       )}
+
+      {/* TAB 3B: STATISTIK & GRAFIK PENGUNJUNG BERITA */}
+      {tab === 'analytics' && <NewsAnalyticsDashboard announcements={announcements} />}
 
       {/* TAB 4: VALIDASI KEANGGOTAAN ATLET BARU */}
       {tab === 'memberships' && (

@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { Tables } from '@/utils/database.types'
 import ThemeToggle from '@/components/ThemeToggle'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
+import { trackNewsEvent } from '@/utils/newsAnalytics'
 
 type Props = {
   isLoggedIn: boolean
@@ -86,6 +87,16 @@ export default function PublicPortalHomeClient({
   const [selectedAnnouncement, setSelectedAnnouncement] =
     useState<Tables<'pengkab_announcements'> | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!selectedAnnouncement) return
+    const id = selectedAnnouncement.id
+    void trackNewsEvent(id, 'open', 'modal')
+    const timer = setTimeout(() => {
+      void trackNewsEvent(id, 'read', 'modal')
+    }, 8000)
+    return () => clearTimeout(timer)
+  }, [selectedAnnouncement])
 
   const orgName = settings?.org_name || 'Pengurus Kabupaten PBSI Pohuwato'
   const shortName = settings?.short_name || 'Pengkab PBSI Pohuwato'
@@ -645,8 +656,13 @@ export default function PublicPortalHomeClient({
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-2 line-clamp-3 flex-1">
                       {item.summary || item.content}
                     </p>
-                    <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                      <span>{formatDateId(item.published_at)}</span>
+                    <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center gap-2">
+                        <span>{formatDateId(item.published_at)}</span>
+                        <span>•</span>
+                        <span>👁️ {item.views_count}</span>
+                        <span>📤 {item.shares_count}</span>
+                      </div>
                       <Link
                         href={`/berita/${item.id}`}
                         onClick={(e) => e.stopPropagation()}

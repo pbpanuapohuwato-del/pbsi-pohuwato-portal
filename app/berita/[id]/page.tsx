@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import ThemeToggle from '@/components/ThemeToggle'
 import ShareNewsButtons from '@/components/ShareNewsButtons'
+import NewsArticleTracker from '@/components/NewsArticleTracker'
 
 export const dynamic = 'force-dynamic'
 
@@ -134,6 +135,18 @@ export default async function NewsDetailPage({
               <span className="text-slate-600 dark:text-slate-300 font-semibold">{orgName}</span>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1">
+                👁️ {article.views_count.toLocaleString('id-ID')} dibuka
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1">
+                📖 {article.reads_count.toLocaleString('id-ID')} dibaca penuh
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1">
+                📤 {article.shares_count.toLocaleString('id-ID')} dibagikan
+              </span>
+            </div>
+
             <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-slate-900 dark:text-white">
               {article.title}
             </h1>
@@ -159,6 +172,8 @@ export default async function NewsDetailPage({
             <div className="text-sm sm:text-base text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
               {article.content}
             </div>
+
+            <NewsArticleTracker articleId={article.id} />
 
             {/* Tombol Share Bawah */}
             <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2">

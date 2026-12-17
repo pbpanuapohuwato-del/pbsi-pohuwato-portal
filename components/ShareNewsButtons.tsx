@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { trackNewsEvent } from '@/utils/newsAnalytics'
 
 export default function ShareNewsButtons({
   articleId,
@@ -30,12 +31,14 @@ export default function ShareNewsButtons({
     : `${title}\n\nBaca selengkapnya di Portal Resmi Pengkab PBSI Pohuwato:`
 
   const handleWhatsApp = () => {
+    void trackNewsEvent(articleId, 'share', 'whatsapp')
     const url = getArticleUrl()
     const text = encodeURIComponent(`${shareText}\n${url}`)
     window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer')
   }
 
   const handleFacebook = () => {
+    void trackNewsEvent(articleId, 'share', 'facebook')
     const url = encodeURIComponent(getArticleUrl())
     window.open(
       `https://www.facebook.com/sharer/sharer.php?u=${url}`,
@@ -45,6 +48,7 @@ export default function ShareNewsButtons({
   }
 
   const handleTelegram = () => {
+    void trackNewsEvent(articleId, 'share', 'telegram')
     const url = encodeURIComponent(getArticleUrl())
     const text = encodeURIComponent(title)
     window.open(
@@ -55,6 +59,7 @@ export default function ShareNewsButtons({
   }
 
   const handleX = () => {
+    void trackNewsEvent(articleId, 'share', 'x')
     const url = encodeURIComponent(getArticleUrl())
     const text = encodeURIComponent(`${title} — Pengkab PBSI Pohuwato`)
     window.open(
@@ -65,6 +70,7 @@ export default function ShareNewsButtons({
   }
 
   const handleInstagram = async () => {
+    void trackNewsEvent(articleId, 'share', 'instagram')
     const url = getArticleUrl()
     const caption = `${title}\n${summary ? `${summary}\n` : ''}${url}\n#PBSIPohuwato #BulutangkisPohuwato`
     try {
@@ -77,6 +83,7 @@ export default function ShareNewsButtons({
   }
 
   const handleCopyLink = async () => {
+    void trackNewsEvent(articleId, 'share', 'copy_link')
     const url = getArticleUrl()
     try {
       await navigator.clipboard.writeText(url)
@@ -95,6 +102,7 @@ export default function ShareNewsButtons({
           text: summary || title,
           url,
         })
+        void trackNewsEvent(articleId, 'share', 'native_share')
       } catch {
         // User cancelled share sheet
       }
