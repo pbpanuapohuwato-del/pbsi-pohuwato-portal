@@ -43,25 +43,65 @@ export default function PortalShell({
   const router = useRouter()
   const supabase = createClient()
 
-  // Auto-logout setelah 30 menit tanpa aktivitas
+  // Auto-logout setelah 30 menit tanpa aktivitas (termasuk saat perangkat sleep/bangun)
   useEffect(() => {
     const IDLE_MS = 30 * 60 * 1000
+    const STORAGE_KEY = 'pbsi_portal_last_activity'
     let timer: ReturnType<typeof setTimeout>
-    const reset = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        void supabase.auth.signOut().then(() => {
-          router.push('/login')
-          router.refresh()
-        })
-      }, IDLE_MS)
+    let signedOut = false
+
+    const doIdleLogout = () => {
+      if (signedOut) return
+      signedOut = true
+      try {
+        localStorage.removeItem(STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+      void supabase.auth.signOut().then(() => {
+        router.push('/login?reason=idle')
+        router.refresh()
+      })
     }
+
+    const recordActivity = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, String(Date.now()))
+      } catch {
+        // ignore
+      }
+      clearTimeout(timer)
+      timer = setTimeout(doIdleLogout, IDLE_MS)
+    }
+
+    const checkElapsed = () => {
+      try {
+        const last = Number(localStorage.getItem(STORAGE_KEY) || '0')
+        if (last > 0 && Date.now() - last >= IDLE_MS) {
+          doIdleLogout()
+          return
+        }
+      } catch {
+        // ignore
+      }
+      recordActivity()
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkElapsed()
+      }
+    }
+
     const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'touchstart', 'scroll']
-    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }))
-    reset()
+    events.forEach((ev) => window.addEventListener(ev, recordActivity, { passive: true }))
+    document.addEventListener('visibilitychange', handleVisibility)
+    recordActivity()
+
     return () => {
       clearTimeout(timer)
-      events.forEach((ev) => window.removeEventListener(ev, reset))
+      events.forEach((ev) => window.removeEventListener(ev, recordActivity))
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [supabase, router])
 

@@ -40,6 +40,7 @@ function normalizeWaNumber(phone: string) {
 function LoginInner() {
   const searchParams = useSearchParams()
   const initialTabParam = searchParams.get('tab')
+  const isIdleLogout = searchParams.get('reason') === 'idle'
   const initialTab: AuthTab =
     initialTabParam === 'register_athlete' ||
     initialTabParam === 'register_pb' ||
@@ -287,6 +288,13 @@ function LoginInner() {
               </button>
             ))}
           </div>
+
+          {isIdleLogout && !errorMsg && !successMsg && (
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/30 p-3 text-xs text-amber-900 dark:text-amber-200">
+              ⏱️ Sesi login Anda berakhir otomatis karena tidak ada aktivitas selama 30 menit.
+              Silakan masuk kembali.
+            </div>
+          )}
 
           {errorMsg && (
             <div className="rounded-xl bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 p-3 text-xs text-red-700 dark:text-red-300">
